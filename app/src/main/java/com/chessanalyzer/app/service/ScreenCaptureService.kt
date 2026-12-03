@@ -503,8 +503,21 @@ class ScreenCaptureService : Service() {
 
     private fun toggleAutoScan() {
         autoScanEnabled = !autoScanEnabled
-        if (autoScanEnabled) diffDetector.reset()
         overlayManager.setScanningBadge(autoScanEnabled)
+        if (autoScanEnabled) {
+            diffDetector.reset()
+            triggerSingleScan()
+        } else {
+            analysisJob?.cancel()
+            engine.cancelCurrentSearch()
+            overlayManager.updateState(
+                LiveAnalysisState(
+                    isScanning = false,
+                    statusText = "Đã tắt phân tích — Bấm nút BẬT ở trên để quét lại."
+                ),
+                boardRect
+            )
+        }
     }
 
     private fun captureBoardBitmap(): Bitmap? {

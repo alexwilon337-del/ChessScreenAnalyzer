@@ -52,6 +52,7 @@ class AnalysisCardView(
     }
 
     private val scanBadgeBtn = Button(context)
+    private val analysisToggleBtn = Button(context)
     private val priorityButtons = mutableListOf<Button>()
     private val styleButtons = mutableListOf<Button>()
 
@@ -219,6 +220,23 @@ class AnalysisCardView(
 
     private fun buildAnalysisTab() {
         analysisContainer.orientation = VERTICAL
+
+        // Dedicated On/Off toggle button for Analysis & Board Arrows
+        analysisToggleBtn.apply {
+            text = "● Phân tích trực tiếp: ĐANG BẬT"
+            textSize = 12f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = pillBg(Color.argb(130, 34, 197, 94), 24f)
+            minHeight = 0
+            minimumHeight = 0
+            setPadding(16, 12, 16, 12)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = 8
+            }
+            setOnClickListener { onToggleScan() }
+        }
+        analysisContainer.addView(analysisToggleBtn)
 
         // Priority side pills
         val prioRow = LinearLayout(context).apply {
@@ -659,6 +677,11 @@ class AnalysisCardView(
         post {
             scanBadgeBtn.text = if (isScanning) "● Quét" else "❚❚ Dừng"
             scanBadgeBtn.setTextColor(Color.parseColor(if (isScanning) "#86EFAC" else "#FDE68A"))
+            analysisToggleBtn.text = if (isScanning) "● Phân tích trực tiếp: ĐANG BẬT" else "❚❚ Phân tích trực tiếp: ĐANG TẮT"
+            analysisToggleBtn.background = pillBg(
+                if (isScanning) Color.argb(130, 34, 197, 94) else Color.argb(90, 239, 68, 68),
+                24f
+            )
         }
     }
 
