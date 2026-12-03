@@ -39,7 +39,7 @@ class FloatingOverlayManager(
     private var cardParams: WindowManager.LayoutParams? = null
     private var calibrationView: CalibrationFrameView? = null
 
-    private var isExpanded = false
+    private var isExpanded = true
 
     fun show() {
         mainHandler.post {
@@ -198,7 +198,22 @@ class FloatingOverlayManager(
     }
 
     private fun createCard() {
-        val card = AnalysisCardView(
+        val metrics = context.resources.displayMetrics
+        val cardWidth = (metrics.widthPixels * 0.82).toInt().coerceAtMost(900)
+        val params = WindowManager.LayoutParams(
+            cardWidth,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = (metrics.widthPixels - cardWidth) / 2
+            y = 120
+        }
+
+        lateinit var card: AnalysisCardView
+        card = AnalysisCardView(
             context = context,
             onTurnOverride = onTurnOverride,
             onFlipBottomSide = onFlipBottomSide,
@@ -209,20 +224,16 @@ class FloatingOverlayManager(
             onConfigChanged = onConfigChanged,
             onToggleScan = onToggleScan,
             onClose = onClose,
-            onCollapse = { toggleCard(forceCollapse = true) }
+            onCollapse = { toggleCard(forceCollapse = true) },
+            onDragWindow = { dx, dy ->
+                params.x = (params.x + dx).coerceIn(0, (metrics.widthPixels - cardWidth).coerceAtLeast(0))
+                params.y = (params.y + dy).coerceIn(0, (metrics.heightPixels - 200).coerceAtLeast(0))
+                wm.updateViewLayout(card, params)
+            }
         ).apply {
-            visibility = View.GONE
+            visibility = if (isExpanded) View.VISIBLE else View.GONE
         }
-        val params = WindowManager.LayoutParams(
-            (context.resources.displayMetrics.widthPixels * 0.92).toInt(),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = 40
-        }
+
         wm.addView(card, params)
         cardView = card
         cardParams = params
