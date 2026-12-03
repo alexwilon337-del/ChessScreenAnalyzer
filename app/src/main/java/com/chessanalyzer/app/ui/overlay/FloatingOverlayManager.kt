@@ -18,6 +18,7 @@ import com.chessanalyzer.app.R
 import com.chessanalyzer.app.chess.Piece
 import com.chessanalyzer.app.chess.Side
 import com.chessanalyzer.app.engine.AnalysisConfig
+import com.chessanalyzer.app.opening.OpeningEntry
 import com.chessanalyzer.app.service.LiveAnalysisState
 import kotlin.math.abs
 
@@ -29,6 +30,7 @@ class FloatingOverlayManager(
     private val onTurnOverride: (Side?) -> Unit,
     private val onFlipBottomSide: () -> Unit,
     private val onConfigChanged: (AnalysisConfig) -> Unit,
+    private val onSelectOpening: (OpeningEntry) -> Unit,
     private val onCorrectSquare: (Int, Piece?) -> Unit,
     private val onClose: () -> Unit
 ) {
@@ -78,9 +80,13 @@ class FloatingOverlayManager(
         }
     }
 
-    fun setInitialConfig(config: AnalysisConfig, isScanning: Boolean) {
+    fun setInitialConfig(
+        config: AnalysisConfig,
+        isScanning: Boolean,
+        openings: List<OpeningEntry> = emptyList()
+    ) {
         mainHandler.post {
-            cardView?.setInitialConfig(config, isScanning)
+            cardView?.setInitialConfig(config, isScanning, openings)
         }
     }
 
@@ -226,6 +232,7 @@ class FloatingOverlayManager(
             },
             onManualScan = onManualScan,
             onConfigChanged = onConfigChanged,
+            onSelectOpening = onSelectOpening,
             onToggleScan = onToggleScan,
             onClose = onClose,
             onCollapse = { toggleCard(forceCollapse = true) },

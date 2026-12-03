@@ -51,10 +51,12 @@ class TemplateBoardRecognizer : BoardRecognizer {
         val grid = 16
         val fgMask = BooleanArray(grid * grid)
         var fgCount = 0
-        var lumSum = 0.0
+        var brightCount = 0
+        var darkCount = 0
 
-        val padX = (w * 0.14).toInt()
-        val padY = (h * 0.12).toInt()
+        // Sample center 60% to ignore square border coordinates (a-h / 1-8)
+        val padX = (w * 0.20).toInt()
+        val padY = (h * 0.20).toInt()
         val innerW = (w - 2 * padX).coerceAtLeast(1)
         val innerH = (h - 2 * padY).coerceAtLeast(1)
 
@@ -64,20 +66,20 @@ class TemplateBoardRecognizer : BoardRecognizer {
                 val px = (x0 + padX + gx * innerW / grid).coerceIn(0, bmp.width - 1)
                 val c = bmp.getPixel(px, py)
                 val dist = abs(Color.red(c) - bgR) + abs(Color.green(c) - bgG) + abs(Color.blue(c) - bgB)
-                if (dist > 65.0) {
+                if (dist > 60.0) {
                     fgMask[gy * grid + gx] = true
                     fgCount++
                     val lum = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
-                    lumSum += lum
+                    if (lum > 175.0) brightCount++
+                    else if (lum < 95.0) darkCount++
                 }
             }
         }
 
         val fillRatio = fgCount.toDouble() / (grid * grid)
-        if (fillRatio < 0.08) return null // Empty square
+        if (fillRatio < 0.09) return null // Empty square
 
-        val avgLum = lumSum / fgCount
-        val side = if (avgLum > 145.0) Side.WHITE else Side.BLACK
+        val side = if (brightCount > darkCount) Side.WHITE else Side.BLACK
 
         // Compute top/middle/bottom silhouette density for piece type
         var topFill = 0

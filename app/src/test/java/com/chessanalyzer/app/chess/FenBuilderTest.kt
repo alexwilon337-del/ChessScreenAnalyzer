@@ -69,4 +69,13 @@ class FenBuilderTest {
         val moves = LegalMoveHelper.generateTemptingMoves(fen, excludeUci = emptySet(), limit = 5)
         assertTrue(moves.contains("d1d5"))
     }
+
+    @Test
+    fun isValidPosition_requiresOneKingPerSide() {
+        val valid = BoardState(startingWhiteBottom(), Side.WHITE)
+        assertTrue(FenBuilder.isValidPosition(valid))
+
+        val missingKings = BoardState(emptySquares(), Side.WHITE)
+        org.junit.Assert.assertFalse(FenBuilder.isValidPosition(missingKings))
+    }
 }

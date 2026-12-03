@@ -19,6 +19,7 @@ import android.widget.Toast
 import com.chessanalyzer.app.chess.Side
 import com.chessanalyzer.app.engine.AnalysisConfig
 import com.chessanalyzer.app.engine.AttackStyle
+import com.chessanalyzer.app.opening.OpeningEntry
 import com.chessanalyzer.app.service.LiveAnalysisState
 import kotlin.math.abs
 
@@ -29,6 +30,7 @@ class AnalysisCardView(
     private val onRecalibrate: () -> Unit,
     private val onManualScan: () -> Unit,
     private val onConfigChanged: (AnalysisConfig) -> Unit,
+    private val onSelectOpening: (OpeningEntry) -> Unit,
     private val onToggleScan: () -> Unit,
     private val onClose: () -> Unit,
     private val onCollapse: () -> Unit,
@@ -72,6 +74,7 @@ class AnalysisCardView(
     private val openingTitleView = TextView(context)
     private val openingThemeView = TextView(context)
     private val openingPredView = TextView(context)
+    private val openingSelectorList = LinearLayout(context)
 
     private val eloValueView = TextView(context)
     private val eloSeekBar = SeekBar(context)
@@ -334,6 +337,14 @@ class AnalysisCardView(
         openingContainer.addView(openingTitleView)
         openingContainer.addView(openingThemeView)
         openingContainer.addView(openingPredView)
+        openingContainer.addView(TextView(context).apply {
+            text = "Chọn khai cuộc để xem & phân tích:"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+            setPadding(0, 10, 0, 6)
+        })
+        openingSelectorList.orientation = VERTICAL
+        openingContainer.addView(openingSelectorList)
     }
 
     private fun buildSettingsTab() {
@@ -589,7 +600,11 @@ class AnalysisCardView(
             cornerRadius = radius
         }
 
-    fun setInitialConfig(config: AnalysisConfig, isScanning: Boolean) {
+    fun setInitialConfig(
+        config: AnalysisConfig,
+        isScanning: Boolean,
+        openings: List<OpeningEntry> = emptyList()
+    ) {
         post {
             suppressCallbacks = true
             currentConfig = config
@@ -608,7 +623,35 @@ class AnalysisCardView(
             updateScanButton(isScanning)
             updateSliderLabels()
             highlightControls()
+            if (openings.isNotEmpty()) {
+                populateOpeningSelector(openings)
+            }
             suppressCallbacks = false
+        }
+    }
+
+    private fun populateOpeningSelector(openings: List<OpeningEntry>) {
+        openingSelectorList.removeAllViews()
+        openings.forEach { entry ->
+            val btn = Button(context).apply {
+                text = "[${entry.eco}] ${entry.nameVi}"
+                textSize = 11f
+                isAllCaps = false
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setTextColor(Color.WHITE)
+                background = pillBg(Color.argb(45, 255, 255, 255), 18f)
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(16, 10, 16, 10)
+                layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = 6
+                }
+                setOnClickListener {
+                    onSelectOpening(entry)
+                    switchTab(Tab.ANALYSIS)
+                }
+            }
+            openingSelectorList.addView(btn)
         }
     }
 

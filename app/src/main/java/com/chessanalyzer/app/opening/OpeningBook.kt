@@ -13,6 +13,7 @@ data class OpeningPrediction(
 )
 
 data class OpeningEntry(
+    val key: String = "",
     val eco: String,
     val nameEn: String,
     val nameVi: String,
@@ -22,7 +23,7 @@ data class OpeningEntry(
 
 class OpeningBook(jsonInput: InputStream) {
 
-    private val entriesByKey = HashMap<String, OpeningEntry>()
+    private val entriesByKey = LinkedHashMap<String, OpeningEntry>()
 
     init {
         val text = jsonInput.bufferedReader().use { it.readText() }
@@ -47,6 +48,7 @@ class OpeningBook(jsonInput: InputStream) {
                 }
             }
             entriesByKey[key] = OpeningEntry(
+                key = key,
                 eco = obj.getString("eco"),
                 nameEn = obj.getString("nameEn"),
                 nameVi = obj.getString("nameVi"),
@@ -60,4 +62,6 @@ class OpeningBook(jsonInput: InputStream) {
         val key = FenBuilder.normalizedKey(fen)
         return entriesByKey[key]
     }
+
+    fun allEntries(): List<OpeningEntry> = entriesByKey.values.toList()
 }

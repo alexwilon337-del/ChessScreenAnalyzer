@@ -163,6 +163,9 @@ class StockfishEngine(private val binaryPath: String) {
         if (!file.exists()) {
             throw IllegalStateException("Stockfish binary not found at $binaryPath")
         }
+        if (!file.canExecute()) {
+            file.setExecutable(true)
+        }
         val proc = ProcessBuilder(binaryPath)
             .redirectErrorStream(true)
             .start()

@@ -32,6 +32,24 @@ object FenBuilder {
         return if (parts.size >= 2) "${parts[0]} ${parts[1]}" else fen.trim()
     }
 
+    fun isValidPosition(board: BoardState): Boolean {
+        var whiteKings = 0
+        var blackKings = 0
+        var whiteCount = 0
+        var blackCount = 0
+        for (p in board.squares) {
+            if (p == null) continue
+            if (p.side == Side.WHITE) {
+                whiteCount++
+                if (p.type == PieceType.KING) whiteKings++
+            } else {
+                blackCount++
+                if (p.type == PieceType.KING) blackKings++
+            }
+        }
+        return whiteKings == 1 && blackKings == 1 && whiteCount <= 16 && blackCount <= 16
+    }
+
     fun detectBottomSide(squares: Array<Piece?>): Side {
         var whiteScore = 0
         var blackScore = 0

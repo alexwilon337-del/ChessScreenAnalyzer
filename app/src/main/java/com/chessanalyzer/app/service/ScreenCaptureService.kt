@@ -138,6 +138,9 @@ class ScreenCaptureService : Service() {
                 config = newConfig
                 triggerSingleScan()
             },
+            onSelectOpening = { entry ->
+                analyzeSelectedOpening(entry)
+            },
             onCorrectSquare = { idx, piece ->
                 applySquareCorrection(idx, piece)
             },
@@ -183,7 +186,7 @@ class ScreenCaptureService : Service() {
             mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
             setupVirtualDisplay()
             overlayManager.show()
-            overlayManager.setInitialConfig(config, autoScanEnabled)
+            overlayManager.setInitialConfig(config, autoScanEnabled, openingBook.allEntries())
             overlayManager.updateState(
                 LiveAnalysisState(
                     isScanning = autoScanEnabled,
@@ -274,6 +277,16 @@ class ScreenCaptureService : Service() {
     private suspend fun analyzeBitmap(bmp: Bitmap) {
         try {
             val board = recognizer.recognize(bmp, bottomSideOverride)
+            if (!FenBuilder.isValidPosition(board)) {
+                overlayManager.updateState(
+                    LiveAnalysisState(
+                        isScanning = autoScanEnabled,
+                        statusText = "Chưa thấy bàn cờ hợp lệ trong khung — Bấm 'Khung' để kéo ô vuông khớp đúng 64 ô bàn cờ (hoặc chọn khai cuộc ở tab Khai cuộc)."
+                    ),
+                    boardRect
+                )
+                return
+            }
             if (bottomSideOverride == null) {
                 bottomSideOverride = board.bottomSide
             }
@@ -290,6 +303,40 @@ class ScreenCaptureService : Service() {
                 ),
                 boardRect
             )
+        }
+    }
+
+    private fun analyzeSelectedOpening(entry: OpeningEntry) {
+        analysisJob?.cancel()
+        engine.cancelCurrentSearch()
+        analysisJob = scope.launch {
+            try {
+                val fen = "${entry.key} - - 0 1"
+                val primaryAnalysis = engine.analyze(fen, config, bottomSideOverride ?: Side.WHITE)
+                val coachNote = primaryAnalysis.candidates.firstOrNull()?.let { best ->
+                    MoveCoach.explainBestMove(fen, best)
+                }.orEmpty()
+                overlayManager.updateState(
+                    LiveAnalysisState(
+                        primaryAnalysis = primaryAnalysis,
+                        openingEntry = entry,
+                        coachNoteVi = coachNote,
+                        winPctHistory = listOf(primaryAnalysis.winPct),
+                        isScanning = autoScanEnabled,
+                        statusText = "Đang xem khai cuộc: ${entry.nameVi}"
+                    ),
+                    boardRect
+                )
+            } catch (e: Exception) {
+                overlayManager.updateState(
+                    LiveAnalysisState(
+                        openingEntry = entry,
+                        isScanning = autoScanEnabled,
+                        statusText = "Lỗi phân tích khai cuộc: ${e.message ?: e::class.java.simpleName}"
+                    ),
+                    boardRect
+                )
+            }
         }
     }
 

@@ -50,4 +50,12 @@ class OpeningBookTest {
         assertNotNull(viaD4D5C4)
         assertEquals(viaD4D5C4!!.eco, viaC4D5D4!!.eco)
     }
+
+    @Test
+    fun allEntries_returnsLoadedOpeningsWithKeys() {
+        val book = OpeningBook(ByteArrayInputStream(sampleJson.toByteArray()))
+        val all = book.allEntries()
+        assertEquals(2, all.size)
+        assertTrue(all.all { it.key.isNotBlank() })
+    }
 }
