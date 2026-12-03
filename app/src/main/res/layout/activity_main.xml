@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0F172A"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="ChessScreenAnalyzer"
+            android:textColor="#22C55E"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="20dp"
+            android:text="Quét liên tục thế trận • Stockfish 17 NNUE • Dự đoán khai cuộc"
+            android:textColor="#94A3B8"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Mức Elo mục tiêu"
+            android:textColor="#E2E8F0"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/spinnerElo"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginBottom="14dp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Phong cách tấn công"
+            android:textColor="#E2E8F0"
+            android:textStyle="bold" />
+
+        <Spinner
+            android:id="@+id/spinnerStyle"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginBottom="14dp" />
+
+        <CheckBox
+            android:id="@+id/checkBottomPriority"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Ưu tiên gợi ý thắng cho bên ở dưới (Củ Sen)"
+            android:textColor="#E2E8F0" />
+
+        <CheckBox
+            android:id="@+id/checkBothSides"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Phân tích song song cả 2 bên Trắng &amp; Đen"
+            android:textColor="#E2E8F0" />
+
+        <CheckBox
+            android:id="@+id/checkLichessOnline"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="Kết hợp Lichess Masters % khi có mạng"
+            android:textColor="#E2E8F0" />
+
+        <Button
+            android:id="@+id/btnStartOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="22dp"
+            android:backgroundTint="#22C55E"
+            android:text="Bật nút nổi &amp; Quét màn hình"
+            android:textColor="#0F172A"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnStopOverlay"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#334155"
+            android:text="Dừng dịch vụ quét"
+            android:textColor="#FFFFFF" />
+    </LinearLayout>
+</ScrollView>

@@ -1,0 +1,221 @@
+package com.chessanalyzer.app.ui.overlay
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.TextView
+import com.chessanalyzer.app.chess.Piece
+import com.chessanalyzer.app.chess.Side
+import com.chessanalyzer.app.service.LiveAnalysisState
+import kotlin.math.abs
+
+class FloatingOverlayManager(
+    private val context: Context,
+    private val onToggleScan: () -> Unit,
+    private val onRecalibrate: () -> Unit,
+    private val onTurnOverride: (Side?) -> Unit,
+    private val onCorrectSquare: (Int, Piece?) -> Unit,
+    private val onClose: () -> Unit
+) {
+    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private var bubbleView: TextView? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+    private var arrowView: ArrowOverlayView? = null
+    private var arrowParams: WindowManager.LayoutParams? = null
+    private var cardView: AnalysisCardView? = null
+    private var cardParams: WindowManager.LayoutParams? = null
+    private var calibrationView: CalibrationFrameView? = null
+
+    private var isExpanded = false
+
+    fun show() {
+        mainHandler.post {
+            if (bubbleView != null) return@post
+            createArrowOverlay(Rect(60, 400, 1020, 1360))
+            createBubble()
+            createCard()
+        }
+    }
+
+    fun hide() {
+        mainHandler.post {
+            bubbleView?.let { wm.removeView(it) }
+            arrowView?.let { wm.removeView(it) }
+            cardView?.let { wm.removeView(it) }
+            calibrationView?.let { wm.removeView(it) }
+            bubbleView = null
+            arrowView = null
+            cardView = null
+            calibrationView = null
+        }
+    }
+
+    fun setScanningBadge(scanning: Boolean) {
+        mainHandler.post {
+            bubbleView?.text = if (scanning) "♟️ ON" else "♟️ PAUSE"
+        }
+    }
+
+    fun updateState(state: LiveAnalysisState, boardRect: Rect) {
+        mainHandler.post {
+            arrowParams?.let { p ->
+                if (p.x != boardRect.left || p.y != boardRect.top || p.width != boardRect.width() || p.height != boardRect.height()) {
+                    p.x = boardRect.left
+                    p.y = boardRect.top
+                    p.width = boardRect.width()
+                    p.height = boardRect.height()
+                    arrowView?.let { wm.updateViewLayout(it, p) }
+                }
+            }
+            val bottomSide = state.boardState?.bottomSide ?: Side.WHITE
+            val primary = state.primaryAnalysis
+            arrowView?.updateArrows(bottomSide, primary?.candidates.orEmpty(), primary?.blunder)
+            cardView?.render(state)
+        }
+    }
+
+    fun showCalibrationFrame(currentRect: Rect, onConfirm: (Rect) -> Unit) {
+        mainHandler.post {
+            calibrationView?.let { wm.removeView(it) }
+            val view = CalibrationFrameView(context, currentRect) { confirmed ->
+                calibrationView?.let { wm.removeView(it) }
+                calibrationView = null
+                onConfirm(confirmed)
+            }
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            )
+            wm.addView(view, params)
+            calibrationView = view
+        }
+    }
+
+    private fun createArrowOverlay(rect: Rect) {
+        val view = ArrowOverlayView(context)
+        val params = WindowManager.LayoutParams(
+            rect.width(),
+            rect.height(),
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = rect.left
+            y = rect.top
+        }
+        wm.addView(view, params)
+        arrowView = view
+        arrowParams = params
+    }
+
+    private fun createBubble() {
+        val bubble = TextView(context).apply {
+            text = "♟️ ON"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setPadding(24, 18, 24, 18)
+            background = GradientDrawable().apply {
+                setColor(Color.argb(235, 22, 163, 74))
+                cornerRadius = 60f
+                setStroke(3, Color.WHITE)
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = 24
+            y = 180
+        }
+
+        var downX = 0f
+        var downY = 0f
+        var startX = 0
+        var startY = 0
+        bubble.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX
+                    downY = ev.rawY
+                    startX = params.x
+                    startY = params.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = startX + (ev.rawX - downX).toInt()
+                    params.y = startY + (ev.rawY - downY).toInt()
+                    wm.updateViewLayout(bubble, params)
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (abs(ev.rawX - downX) < 12 && abs(ev.rawY - downY) < 12) {
+                        toggleCard()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        bubble.setOnLongClickListener {
+            onToggleScan()
+            true
+        }
+
+        wm.addView(bubble, params)
+        bubbleView = bubble
+        bubbleParams = params
+    }
+
+    private fun createCard() {
+        val card = AnalysisCardView(
+            context = context,
+            onTurnOverride = onTurnOverride,
+            onRecalibrate = {
+                toggleCard(forceCollapse = true)
+                onRecalibrate()
+            },
+            onCollapse = { toggleCard(forceCollapse = true) }
+        ).apply {
+            visibility = View.GONE
+        }
+        val params = WindowManager.LayoutParams(
+            (context.resources.displayMetrics.widthPixels * 0.92).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = 40
+        }
+        wm.addView(card, params)
+        cardView = card
+        cardParams = params
+    }
+
+    private fun toggleCard(forceCollapse: Boolean = false) {
+        isExpanded = if (forceCollapse) false else !isExpanded
+        cardView?.visibility = if (isExpanded) View.VISIBLE else View.GONE
+    }
+}

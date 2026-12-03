@@ -57,6 +57,11 @@ class ScreenCaptureService : Service() {
         const val ACTION_STOP = "com.chessanalyzer.app.STOP"
         const val EXTRA_RESULT_CODE = "result_code"
         const val EXTRA_RESULT_DATA = "result_data"
+        const val EXTRA_ELO_INDEX = "elo_index"
+        const val EXTRA_STYLE_INDEX = "style_index"
+        const val EXTRA_BOTTOM_PRIORITY = "bottom_priority"
+        const val EXTRA_BOTH_SIDES = "both_sides"
+        const val EXTRA_LICHESS_ONLINE = "lichess_online"
         private const val CHANNEL_ID = "chess_analyzer_channel"
         private const val NOTIF_ID = 1001
     }
@@ -119,6 +124,16 @@ class ScreenCaptureService : Service() {
         } else {
             startForeground(NOTIF_ID, notif)
         }
+
+        val eloIdx = intent?.getIntExtra(EXTRA_ELO_INDEX, 3) ?: 3
+        val styleIdx = intent?.getIntExtra(EXTRA_STYLE_INDEX, 1) ?: 1
+        config = AnalysisConfig(
+            eloPreset = com.chessanalyzer.app.engine.EloPreset.entries.getOrElse(eloIdx) { com.chessanalyzer.app.engine.EloPreset.ELO_2700 },
+            attackStyle = com.chessanalyzer.app.engine.AttackStyle.entries.getOrElse(styleIdx) { com.chessanalyzer.app.engine.AttackStyle.BALANCED },
+            prioritizeBottomSide = intent?.getBooleanExtra(EXTRA_BOTTOM_PRIORITY, true) ?: true,
+            analyzeBothSides = intent?.getBooleanExtra(EXTRA_BOTH_SIDES, true) ?: true,
+            useLichessOnline = intent?.getBooleanExtra(EXTRA_LICHESS_ONLINE, true) ?: true
+        )
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, -1) ?: -1
         @Suppress("DEPRECATION")
