@@ -3,6 +3,8 @@ package com.chessanalyzer.app.engine
 import com.chessanalyzer.app.chess.LegalMoveHelper
 import com.chessanalyzer.app.chess.Side
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -11,6 +13,7 @@ import java.io.BufferedWriter
 import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.util.concurrent.atomic.AtomicLong
 
 class StockfishEngine(private val binaryPath: String) {
 
@@ -18,6 +21,8 @@ class StockfishEngine(private val binaryPath: String) {
     private var reader: BufferedReader? = null
     private var writer: BufferedWriter? = null
     private val mutex = Mutex()
+    private val writeLock = Any()
+    private val searchGen = AtomicLong(0L)
 
     @Volatile
     private var lastAppliedElo: Int? = -1
@@ -27,6 +32,7 @@ class StockfishEngine(private val binaryPath: String) {
         config: AnalysisConfig,
         bottomSide: Side
     ): PositionAnalysis = withContext(Dispatchers.IO) {
+        val myGen = searchGen.incrementAndGet()
         cancelCurrentSearch()
         mutex.withLock {
             ensureStarted()
@@ -80,8 +86,10 @@ class StockfishEngine(private val binaryPath: String) {
                 .mapNotNull { MoveAnalyzer.evaluateBlunder(bestCp, it) }
                 .maxByOrNull { it.dropCp }
 
-            // Stage 2: Active trap hunt on tempting captures/checks outside top 3
-            if (blunder == null && candidates.isNotEmpty()) {
+            // Stage 2: Active trap hunt on tempting captures/checks outside top 3 (skip if cancelled)
+            if (blunder == null && candidates.isNotEmpty() &&
+                currentCoroutineContext().isActive && searchGen.get() == myGen
+            ) {
                 val top3 = candidates.take(3).map { it.uci }.toSet()
                 val tempting = LegalMoveHelper.generateTemptingMoves(fen, excludeUci = top3, limit = 3)
                 if (tempting.isNotEmpty()) {
@@ -117,25 +125,29 @@ class StockfishEngine(private val binaryPath: String) {
     }
 
     fun cancelCurrentSearch() {
-        try {
-            writer?.apply {
-                write("stop\n")
-                flush()
+        synchronized(writeLock) {
+            try {
+                writer?.apply {
+                    write("stop\n")
+                    flush()
+                }
+            } catch (_: Exception) {
             }
-        } catch (_: Exception) {
         }
     }
 
     fun close() {
-        try {
-            writer?.write("quit\n")
-            writer?.flush()
-            process?.destroy()
-        } catch (_: Exception) {
-        } finally {
-            process = null
-            reader = null
-            writer = null
+        synchronized(writeLock) {
+            try {
+                writer?.write("quit\n")
+                writer?.flush()
+                process?.destroy()
+            } catch (_: Exception) {
+            } finally {
+                process = null
+                reader = null
+                writer = null
+            }
         }
     }
 

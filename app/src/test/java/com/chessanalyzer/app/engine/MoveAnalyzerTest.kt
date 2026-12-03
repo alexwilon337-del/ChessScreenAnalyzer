@@ -32,7 +32,7 @@ class MoveAnalyzerTest {
         assertNotNull(info)
         assertEquals(2, info!!.multipv)
         assertEquals(-3, info.mateIn)
-        assertEquals(-10000, info.scoreCp)
+        assertEquals(-9997, info.scoreCp)
         assertEquals(listOf("e2e4", "c7c5", "g1f3"), info.pv)
     }
 

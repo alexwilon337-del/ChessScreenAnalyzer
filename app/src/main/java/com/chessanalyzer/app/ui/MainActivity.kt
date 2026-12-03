@@ -1,11 +1,15 @@
 package com.chessanalyzer.app.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
@@ -25,6 +29,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomPriorityCheck: CheckBox
     private lateinit var bothSidesCheck: CheckBox
     private lateinit var lichessOnlineCheck: CheckBox
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* optional notification permission */ }
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -71,6 +79,11 @@ class MainActivity : AppCompatActivity() {
         )
 
         findViewById<Button>(R.id.btnStartOverlay).setOnClickListener {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
             if (!Settings.canDrawOverlays(this)) {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,

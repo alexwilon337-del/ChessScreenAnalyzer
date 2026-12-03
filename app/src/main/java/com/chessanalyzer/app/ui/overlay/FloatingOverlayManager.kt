@@ -22,6 +22,7 @@ class FloatingOverlayManager(
     private val onToggleScan: () -> Unit,
     private val onRecalibrate: () -> Unit,
     private val onTurnOverride: (Side?) -> Unit,
+    private val onFlipBottomSide: () -> Unit,
     private val onCorrectSquare: (Int, Piece?) -> Unit,
     private val onClose: () -> Unit
 ) {
@@ -191,6 +192,7 @@ class FloatingOverlayManager(
         val card = AnalysisCardView(
             context = context,
             onTurnOverride = onTurnOverride,
+            onFlipBottomSide = onFlipBottomSide,
             onRecalibrate = {
                 toggleCard(forceCollapse = true)
                 onRecalibrate()

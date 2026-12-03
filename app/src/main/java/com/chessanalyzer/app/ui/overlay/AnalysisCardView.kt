@@ -15,6 +15,7 @@ import com.chessanalyzer.app.service.LiveAnalysisState
 class AnalysisCardView(
     context: Context,
     private val onTurnOverride: (Side?) -> Unit,
+    private val onFlipBottomSide: () -> Unit,
     private val onRecalibrate: () -> Unit,
     private val onCollapse: () -> Unit
 ) : LinearLayout(context) {
@@ -51,12 +52,18 @@ class AnalysisCardView(
             textSize = 11f
             setOnClickListener { onRecalibrate() }
         }
+        val flipBtn = Button(context).apply {
+            text = "Xoay"
+            textSize = 11f
+            setOnClickListener { onFlipBottomSide() }
+        }
         val minBtn = Button(context).apply {
             text = "Thu gọn"
             textSize = 11f
             setOnClickListener { onCollapse() }
         }
         header.addView(titleView)
+        header.addView(flipBtn)
         header.addView(calibBtn)
         header.addView(minBtn)
         addView(header)

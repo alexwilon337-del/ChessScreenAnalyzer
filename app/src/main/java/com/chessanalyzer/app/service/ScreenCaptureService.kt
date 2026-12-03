@@ -16,7 +16,9 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import androidx.core.app.NotificationCompat
 import com.chessanalyzer.app.chess.BoardState
 import com.chessanalyzer.app.chess.FenBuilder
@@ -71,6 +73,13 @@ class ScreenCaptureService : Service() {
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var scanJob: Job? = null
+    private var analysisJob: Job? = null
+
+    private val projectionCallback = object : MediaProjection.Callback() {
+        override fun onStop() {
+            stopSelf()
+        }
+    }
 
     private lateinit var overlayManager: FloatingOverlayManager
     private lateinit var engine: StockfishEngine
@@ -98,11 +107,17 @@ class ScreenCaptureService : Service() {
             onToggleScan = { toggleAutoScan() },
             onRecalibrate = { overlayManager.showCalibrationFrame(boardRect) { newRect ->
                 boardRect = newRect
+                bottomSideOverride = null
                 diffDetector.reset()
                 triggerSingleScan()
             }},
             onTurnOverride = { side ->
                 turnOverride = side
+                triggerSingleScan()
+            },
+            onFlipBottomSide = {
+                val next = (bottomSideOverride ?: prevBoard?.bottomSide ?: Side.WHITE).opposite()
+                bottomSideOverride = next
                 triggerSingleScan()
             },
             onCorrectSquare = { idx, piece ->
@@ -141,6 +156,7 @@ class ScreenCaptureService : Service() {
         if (resultCode != -1 && data != null) {
             val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjection = mgr.getMediaProjection(resultCode, data)
+            mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
             setupVirtualDisplay()
             overlayManager.show()
             startScanLoop()
@@ -153,11 +169,13 @@ class ScreenCaptureService : Service() {
 
     override fun onDestroy() {
         scanJob?.cancel()
+        analysisJob?.cancel()
         scope.cancel()
         overlayManager.hide()
         engine.close()
         virtualDisplay?.release()
         imageReader?.close()
+        mediaProjection?.unregisterCallback(projectionCallback)
         mediaProjection?.stop()
         super.onDestroy()
     }
@@ -186,9 +204,19 @@ class ScreenCaptureService : Service() {
                     if (bmp != null) {
                         val gray64 = downsampleGray64(bmp)
                         if (diffDetector.shouldTriggerScan(gray64)) {
-                            analyzeBitmap(bmp)
+                            analysisJob?.cancel()
+                            engine.cancelCurrentSearch()
+                            val snapshot = bmp
+                            analysisJob = scope.launch {
+                                try {
+                                    analyzeBitmap(snapshot)
+                                } finally {
+                                    snapshot.recycle()
+                                }
+                            }
+                        } else {
+                            bmp.recycle()
                         }
-                        bmp.recycle()
                     }
                 }
                 delay(800)
@@ -197,15 +225,23 @@ class ScreenCaptureService : Service() {
     }
 
     private fun triggerSingleScan() {
-        scope.launch {
+        analysisJob?.cancel()
+        engine.cancelCurrentSearch()
+        analysisJob = scope.launch {
             val bmp = captureBoardBitmap() ?: return@launch
-            analyzeBitmap(bmp)
-            bmp.recycle()
+            try {
+                analyzeBitmap(bmp)
+            } finally {
+                bmp.recycle()
+            }
         }
     }
 
     private suspend fun analyzeBitmap(bmp: Bitmap) {
         val board = recognizer.recognize(bmp, bottomSideOverride)
+        if (bottomSideOverride == null) {
+            bottomSideOverride = board.bottomSide
+        }
         val turn = turnOverride ?: FenBuilder.inferTurn(prevBoard, board, lastTurn)
         prevBoard = board
         lastTurn = turn
@@ -271,19 +307,13 @@ class ScreenCaptureService : Service() {
                 Bitmap.Config.ARGB_8888
             )
             fullBmp.copyPixelsFromBuffer(buffer)
-            val safeRect = Rect(
-                boardRect.left.coerceIn(0, fullBmp.width - 1),
-                boardRect.top.coerceIn(0, fullBmp.height - 1),
-                boardRect.right.coerceIn(1, fullBmp.width),
-                boardRect.bottom.coerceIn(1, fullBmp.height)
-            )
-            val cropped = Bitmap.createBitmap(
-                fullBmp,
-                safeRect.left,
-                safeRect.top,
-                (safeRect.width()).coerceAtLeast(8),
-                (safeRect.height()).coerceAtLeast(8)
-            )
+            val maxW = fullBmp.width
+            val maxH = fullBmp.height
+            val safeLeft = boardRect.left.coerceIn(0, (maxW - 8).coerceAtLeast(0))
+            val safeTop = boardRect.top.coerceIn(0, (maxH - 8).coerceAtLeast(0))
+            val safeWidth = boardRect.width().coerceIn(8, (maxW - safeLeft).coerceAtLeast(1))
+            val safeHeight = boardRect.height().coerceIn(8, (maxH - safeTop).coerceAtLeast(1))
+            val cropped = Bitmap.createBitmap(fullBmp, safeLeft, safeTop, safeWidth, safeHeight)
             fullBmp.recycle()
             cropped
         } finally {
