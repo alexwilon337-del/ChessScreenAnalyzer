@@ -69,13 +69,13 @@ class TemplateBoardRecognizer : BoardRecognizer {
     }
 
     private fun classifyCell(bmp: Bitmap, x0: Int, y0: Int, w: Int, h: Int): Piece? {
-        // Sample 4 extreme corners (top-right, top-left, bottom-right) avoiding bottom-left coordinates
+        // Sample 3 extreme corners and take per-channel median to ignore 1 outlier/shadow/border
         val c1 = bmp.getPixel((x0 + 3).coerceIn(0, bmp.width - 1), (y0 + 3).coerceIn(0, bmp.height - 1))
         val c2 = bmp.getPixel((x0 + w - 4).coerceIn(0, bmp.width - 1), (y0 + 3).coerceIn(0, bmp.height - 1))
         val c3 = bmp.getPixel((x0 + w - 4).coerceIn(0, bmp.width - 1), (y0 + h - 4).coerceIn(0, bmp.height - 1))
-        val bgR = (Color.red(c1) + Color.red(c2) + Color.red(c3)) / 3.0
-        val bgG = (Color.green(c1) + Color.green(c2) + Color.green(c3)) / 3.0
-        val bgB = (Color.blue(c1) + Color.blue(c2) + Color.blue(c3)) / 3.0
+        val bgR = median3(Color.red(c1), Color.red(c2), Color.red(c3)).toDouble()
+        val bgG = median3(Color.green(c1), Color.green(c2), Color.green(c3)).toDouble()
+        val bgB = median3(Color.blue(c1), Color.blue(c2), Color.blue(c3)).toDouble()
 
         val grid = 16
         val fgMask = BooleanArray(grid * grid)
@@ -149,4 +149,7 @@ class TemplateBoardRecognizer : BoardRecognizer {
 
         return Piece(side, type)
     }
+
+    private fun median3(a: Int, b: Int, c: Int): Int =
+        maxOf(minOf(a, b), minOf(maxOf(a, b), c))
 }

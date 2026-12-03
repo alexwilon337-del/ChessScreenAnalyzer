@@ -291,8 +291,10 @@ class ScreenCaptureService : Service() {
                     val bmp = captureBoardBitmap()
                     if (bmp != null) {
                         val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
-                        lastBoardSnap?.recycle()
-                        lastBoardSnap = copy
+                        synchronized(snapLock) {
+                            lastBoardSnap?.recycle()
+                            lastBoardSnap = copy
+                        }
                         val gray64 = downsampleGray64(bmp)
                         if (diffDetector.shouldTriggerScan(gray64)) {
                             launchAnalysis(bmp)
@@ -301,9 +303,10 @@ class ScreenCaptureService : Service() {
                         }
                     } else if (diffDetector.consumePendingOnIdle()) {
                         // Screen settled with no new frame pushed by VirtualDisplay
-                        lastBoardSnap?.copy(Bitmap.Config.ARGB_8888, false)?.let { snap ->
-                            launchAnalysis(snap)
+                        val snap = synchronized(snapLock) {
+                            lastBoardSnap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
                         }
+                        snap?.let { launchAnalysis(it) }
                     }
                 }
                 delay(config.scanIntervalMs.coerceIn(400L, 2500L))
@@ -337,16 +340,18 @@ class ScreenCaptureService : Service() {
             val fresh = captureBoardBitmap()
             if (fresh != null) {
                 val copy = fresh.copy(Bitmap.Config.ARGB_8888, false)
-                lastBoardSnap?.recycle()
-                lastBoardSnap = copy
+                synchronized(snapLock) {
+                    lastBoardSnap?.recycle()
+                    lastBoardSnap = copy
+                }
                 try {
                     analyzeBitmap(fresh)
                 } finally {
                     fresh.recycle()
                 }
             } else {
-                val cached = lastBoardSnap?.let {
-                    if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null
+                val cached = synchronized(snapLock) {
+                    lastBoardSnap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
                 }
                 if (cached != null) {
                     try {

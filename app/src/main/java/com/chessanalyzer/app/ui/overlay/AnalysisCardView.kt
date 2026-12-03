@@ -403,6 +403,7 @@ class AnalysisCardView(
         eloSeekBar.apply {
             max = 37 // 1320 + 37*50 = 3170
             progress = 27 // ~2670
+            setOnTouchListener { v, _ -> v.parent.requestDisallowInterceptTouchEvent(true); false }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
                     if (!fromUser || suppressCallbacks) return
@@ -471,6 +472,7 @@ class AnalysisCardView(
         scanRateSeekBar.apply {
             max = 16 // 400 + prog * 100ms
             progress = 4
+            setOnTouchListener { v, _ -> v.parent.requestDisallowInterceptTouchEvent(true); false }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
                     if (!fromUser || suppressCallbacks) return
@@ -507,6 +509,7 @@ class AnalysisCardView(
         alphaSeekBar.apply {
             max = 105 // 140..245
             progress = 85
+            setOnTouchListener { v, _ -> v.parent.requestDisallowInterceptTouchEvent(true); false }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
                     if (!fromUser || suppressCallbacks) return

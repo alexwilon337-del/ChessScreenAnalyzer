@@ -56,6 +56,10 @@ class StockfishEngine(private val binaryPath: String) {
             }
 
             val sortedInfos = pvMap.entries.sortedBy { it.key }.map { it.value }
+            if (sortedInfos.isEmpty() && process?.isAlive != true) {
+                close()
+                throw IllegalStateException("Stockfish engine process exited unexpectedly")
+            }
             val bestCp = sortedInfos.firstOrNull()?.scoreCp ?: 0
             val boosts = sortedInfos.map { MoveAnalyzer.styleBoostFor(it, bestCp, config.attackStyle) }
             val probs = MoveAnalyzer.computeProbabilities(

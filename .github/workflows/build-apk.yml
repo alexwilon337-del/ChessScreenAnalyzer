@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.9.apk
-          if gh release view v1.2.9 >/dev/null 2>&1; then
-            gh release upload v1.2.9 ChessScreenAnalyzer-v1.2.9.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.10.apk
+          if gh release view v1.2.10 >/dev/null 2>&1; then
+            gh release upload v1.2.10 ChessScreenAnalyzer-v1.2.10.apk --clobber
           else
-            gh release create v1.2.9 ChessScreenAnalyzer-v1.2.9.apk \
-              --title "ChessScreenAnalyzer v1.2.9 (Fullscreen Arrow Alignment & Memory Fix)" \
-              --notes "Make ArrowOverlayView MATCH_PARENT with FLAG_LAYOUT_NO_LIMITS for pixel-exact alignment, add square highlights, vertical checkerboard check in BoardAutoDetector, and safe Bitmap recycling."
+            gh release create v1.2.10 ChessScreenAnalyzer-v1.2.10.apk \
+              --title "ChessScreenAnalyzer v1.2.10 (Concurrency, Slider Touch & Median Corner Fix)" \
+              --notes "Fix Bitmap snapLock race condition, release old VirtualDisplay on restart, per-channel median corner sampling, SeekBar ScrollView touch conflict, and Stockfish crash detection."
           fi
