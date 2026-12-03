@@ -1,0 +1,25 @@
+package com.chessanalyzer.app.engine
+
+enum class EloPreset(val label: String, val uciElo: Int?, val temperature: Double) {
+    ELO_1350("1350 (Trung bình)", 1350, 170.0),
+    ELO_1800("1800 (Khá / CLB)", 1800, 125.0),
+    ELO_2200("2200 (Kiện tướng)", 2200, 90.0),
+    ELO_2700("2700+ (Đại kiện tướng)", 2700, 65.0),
+    MAX_NNUE("Max (~3600 NNUE)", null, 55.0)
+}
+
+enum class AttackStyle(val label: String) {
+    AGGRESSIVE("Tấn công"),
+    BALANCED("Cân bằng"),
+    SOLID("Chắc chắn")
+}
+
+data class AnalysisConfig(
+    val eloPreset: EloPreset = EloPreset.ELO_2700,
+    val attackStyle: AttackStyle = AttackStyle.BALANCED,
+    val prioritizeBottomSide: Boolean = true,
+    val analyzeBothSides: Boolean = true,
+    val useLichessOnline: Boolean = true,
+    val multiPvTimeMs: Int = 350,
+    val trapSearchTimeMs: Int = 150
+)
