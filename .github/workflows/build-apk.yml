@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.1.0.apk
-          if gh release view v1.1.0 >/dev/null 2>&1; then
-            gh release upload v1.1.0 ChessScreenAnalyzer-v1.1.0.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.1.1.apk
+          if gh release view v1.1.1 >/dev/null 2>&1; then
+            gh release upload v1.1.1 ChessScreenAnalyzer-v1.1.1.apk --clobber
           else
-            gh release create v1.1.0 ChessScreenAnalyzer-v1.1.0.apk \
-              --title "ChessScreenAnalyzer v1.1.0" \
-              --notes "Full-featured release: Glassmorphic drawer UI, Edge dock tab, Stockfish 17 NNUE + WDL, Elo slider, Attacking styles, Virtual Coach, Accuracy %, 7-piece Syzygy Tablebase, ECO opening predictions, and Copy FEN."
+            gh release create v1.1.1 ChessScreenAnalyzer-v1.1.1.apk \
+              --title "ChessScreenAnalyzer v1.1.1" \
+              --notes "Fix Android 13-15 permission flow, Service ContextThemeWrapper for floating UI, extractNativeLibs, responsive dp layout, and error reporting."
           fi

@@ -7,11 +7,14 @@ import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
+import android.widget.Toast
+import com.chessanalyzer.app.R
 import com.chessanalyzer.app.chess.Piece
 import com.chessanalyzer.app.chess.Side
 import com.chessanalyzer.app.engine.AnalysisConfig
@@ -21,6 +24,7 @@ import kotlin.math.abs
 class FloatingOverlayManager(
     private val context: Context,
     private val onToggleScan: () -> Unit,
+    private val onManualScan: () -> Unit,
     private val onRecalibrate: () -> Unit,
     private val onTurnOverride: (Side?) -> Unit,
     private val onFlipBottomSide: () -> Unit,
@@ -28,6 +32,7 @@ class FloatingOverlayManager(
     private val onCorrectSquare: (Int, Piece?) -> Unit,
     private val onClose: () -> Unit
 ) {
+    private val themedContext = ContextThemeWrapper(context, R.style.Theme_ChessScreenAnalyzer)
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -44,9 +49,13 @@ class FloatingOverlayManager(
     fun show() {
         mainHandler.post {
             if (bubbleView != null) return@post
-            createArrowOverlay(Rect(60, 400, 1020, 1360))
-            createBubble()
-            createCard()
+            try {
+                createArrowOverlay(Rect(60, 400, 1020, 1360))
+                createBubble()
+                createCard()
+            } catch (e: Exception) {
+                Toast.makeText(context, "Lỗi tạo cửa sổ nổi: ${e.message}", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -207,13 +216,14 @@ class FloatingOverlayManager(
 
         lateinit var card: AnalysisCardView
         card = AnalysisCardView(
-            context = context,
+            context = themedContext,
             onTurnOverride = onTurnOverride,
             onFlipBottomSide = onFlipBottomSide,
             onRecalibrate = {
                 toggleCard(forceCollapse = true)
                 onRecalibrate()
             },
+            onManualScan = onManualScan,
             onConfigChanged = onConfigChanged,
             onToggleScan = onToggleScan,
             onClose = onClose,

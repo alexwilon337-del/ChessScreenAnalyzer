@@ -22,10 +22,21 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:layout_marginBottom="20dp"
+            android:layout_marginBottom="10dp"
             android:text="Quét liên tục thế trận • Stockfish 17 NNUE • Dự đoán khai cuộc"
             android:textColor="#94A3B8"
             android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/txtSystemStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="18dp"
+            android:background="#1E293B"
+            android:padding="10dp"
+            android:text="Đang kiểm tra hệ thống..."
+            android:textColor="#38BDF8"
+            android:textSize="12sp" />
 
         <TextView
             android:layout_width="match_parent"

@@ -27,6 +27,7 @@ class AnalysisCardView(
     private val onTurnOverride: (Side?) -> Unit,
     private val onFlipBottomSide: () -> Unit,
     private val onRecalibrate: () -> Unit,
+    private val onManualScan: () -> Unit,
     private val onConfigChanged: (AnalysisConfig) -> Unit,
     private val onToggleScan: () -> Unit,
     private val onClose: () -> Unit,
@@ -139,6 +140,7 @@ class AnalysisCardView(
             minimumHeight = 0
             setOnClickListener { onToggleScan() }
         }
+        val scanNowBtn = makeHeaderPill("⟳") { onManualScan() }
         val calibBtn = makeHeaderPill("Khung") { onRecalibrate() }
         val flipBtn = makeHeaderPill("Xoay") { onFlipBottomSide() }
         val fenBtn = makeHeaderPill("FEN") {
@@ -152,7 +154,8 @@ class AnalysisCardView(
 
         val spacer = View(context).apply { layoutParams = LayoutParams(0, 1, 1f) }
         topBar.addView(logoView)
-        topBar.addView(marginWrap(scanBadgeBtn, left = 8))
+        topBar.addView(marginWrap(scanBadgeBtn, left = 6))
+        topBar.addView(marginWrap(scanNowBtn, left = 4))
         topBar.addView(spacer)
         topBar.addView(marginWrap(fenBtn, left = 4))
         topBar.addView(marginWrap(calibBtn, left = 4))
@@ -191,9 +194,10 @@ class AnalysisCardView(
         }
         addView(tabRow)
 
-        // Scrollable Content Area
+        // Scrollable Content Area (responsive dp height)
+        val scrollHeightPx = (230 * context.resources.displayMetrics.density).toInt()
         val scroll = ScrollView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 660)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, scrollHeightPx)
         }
         val contentRoot = LinearLayout(context).apply { orientation = VERTICAL }
 
@@ -693,6 +697,10 @@ class AnalysisCardView(
                 blunderView.text = primary.blunder?.let {
                     "Bẫy dễ thua: ${it.reasonVi}"
                 } ?: ""
+            } else {
+                summaryView.text = state.statusText
+                candidatesView.text = ""
+                blunderView.text = ""
             }
 
             if (state.winPctHistory.isNotEmpty()) {

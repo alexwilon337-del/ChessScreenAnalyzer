@@ -118,6 +118,7 @@ class ScreenCaptureService : Service() {
         overlayManager = FloatingOverlayManager(
             context = this,
             onToggleScan = { toggleAutoScan() },
+            onManualScan = { triggerSingleScan() },
             onRecalibrate = { overlayManager.showCalibrationFrame(boardRect) { newRect ->
                 boardRect = newRect
                 bottomSideOverride = null
@@ -170,8 +171,12 @@ class ScreenCaptureService : Service() {
         )
 
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, -1) ?: -1
-        @Suppress("DEPRECATION")
-        val data: Intent? = intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+        val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
         if (resultCode != -1 && data != null) {
             val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             mediaProjection = mgr.getMediaProjection(resultCode, data)
@@ -179,6 +184,13 @@ class ScreenCaptureService : Service() {
             setupVirtualDisplay()
             overlayManager.show()
             overlayManager.setInitialConfig(config, autoScanEnabled)
+            overlayManager.updateState(
+                LiveAnalysisState(
+                    isScanning = autoScanEnabled,
+                    statusText = "Đang chờ bàn cờ... Bấm 'Khung' để căn đúng 64 ô hoặc bấm ⟳ để quét ngay."
+                ),
+                boardRect
+            )
             startScanLoop()
         }
 
@@ -258,15 +270,25 @@ class ScreenCaptureService : Service() {
     }
 
     private suspend fun analyzeBitmap(bmp: Bitmap) {
-        val board = recognizer.recognize(bmp, bottomSideOverride)
-        if (bottomSideOverride == null) {
-            bottomSideOverride = board.bottomSide
-        }
-        val turn = turnOverride ?: FenBuilder.inferTurn(prevBoard, board, lastTurn)
-        prevBoard = board
-        lastTurn = turn
+        try {
+            val board = recognizer.recognize(bmp, bottomSideOverride)
+            if (bottomSideOverride == null) {
+                bottomSideOverride = board.bottomSide
+            }
+            val turn = turnOverride ?: FenBuilder.inferTurn(prevBoard, board, lastTurn)
+            prevBoard = board
+            lastTurn = turn
 
-        runAnalysisForBoard(board, turn)
+            runAnalysisForBoard(board, turn)
+        } catch (e: Exception) {
+            overlayManager.updateState(
+                LiveAnalysisState(
+                    isScanning = autoScanEnabled,
+                    statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
+                ),
+                boardRect
+            )
+        }
     }
 
     private fun applySquareCorrection(idx: Int, piece: Piece?) {

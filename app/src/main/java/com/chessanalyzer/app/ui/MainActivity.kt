@@ -9,18 +9,20 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import androidx.core.content.ContextCompat
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.chessanalyzer.app.R
 import com.chessanalyzer.app.engine.AttackStyle
 import com.chessanalyzer.app.engine.EloPreset
 import com.chessanalyzer.app.service.ScreenCaptureService
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -29,10 +31,25 @@ class MainActivity : AppCompatActivity() {
     private lateinit var bottomPriorityCheck: CheckBox
     private lateinit var bothSidesCheck: CheckBox
     private lateinit var lichessOnlineCheck: CheckBox
+    private lateinit var statusText: TextView
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* optional notification permission */ }
+    ) { _ ->
+        updateStatusText()
+        launchScreenCapturePrompt()
+    }
+
+    private val overlayPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        updateStatusText()
+        if (Settings.canDrawOverlays(this)) {
+            checkNotificationThenCapture()
+        } else {
+            Toast.makeText(this, "Bạn cần bật quyền Hiển thị trên ứng dụng khác", Toast.LENGTH_LONG).show()
+        }
+    }
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -48,7 +65,8 @@ class MainActivity : AppCompatActivity() {
                 putExtra(ScreenCaptureService.EXTRA_BOTH_SIDES, bothSidesCheck.isChecked)
                 putExtra(ScreenCaptureService.EXTRA_LICHESS_ONLINE, lichessOnlineCheck.isChecked)
             }
-            startForegroundService(intent)
+            ContextCompat.startForegroundService(this, intent)
+            Toast.makeText(this, "Đã bật cửa sổ nổi ChessScreenAnalyzer!", Toast.LENGTH_SHORT).show()
             moveTaskToBack(true)
         } else {
             Toast.makeText(this, "Cần cấp quyền chụp màn hình để quét bàn cờ", Toast.LENGTH_SHORT).show()
@@ -64,13 +82,14 @@ class MainActivity : AppCompatActivity() {
         bottomPriorityCheck = findViewById(R.id.checkBottomPriority)
         bothSidesCheck = findViewById(R.id.checkBothSides)
         lichessOnlineCheck = findViewById(R.id.checkLichessOnline)
+        statusText = findViewById(R.id.txtSystemStatus)
 
         eloSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
             EloPreset.entries.map { it.label }
         )
-        eloSpinner.setSelection(3) // 2700+ default
+        eloSpinner.setSelection(3)
 
         styleSpinner.adapter = ArrayAdapter(
             this,
@@ -79,28 +98,52 @@ class MainActivity : AppCompatActivity() {
         )
 
         findViewById<Button>(R.id.btnStartOverlay).setOnClickListener {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
             if (!Settings.canDrawOverlays(this)) {
                 val permIntent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:$packageName")
                 )
-                startActivity(permIntent)
+                overlayPermissionLauncher.launch(permIntent)
                 Toast.makeText(this, "Hãy bật quyền Hiển thị trên ứng dụng khác", Toast.LENGTH_LONG).show()
-                return@setOnClickListener
+            } else {
+                checkNotificationThenCapture()
             }
-            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projectionLauncher.launch(mgr.createScreenCaptureIntent())
         }
 
         findViewById<Button>(R.id.btnStopOverlay).setOnClickListener {
             startService(Intent(this, ScreenCaptureService::class.java).apply {
                 action = ScreenCaptureService.ACTION_STOP
             })
+            Toast.makeText(this, "Đã tắt cửa sổ nổi", Toast.LENGTH_SHORT).show()
         }
+
+        updateStatusText()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateStatusText()
+    }
+
+    private fun checkNotificationThenCapture() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            launchScreenCapturePrompt()
+        }
+    }
+
+    private fun launchScreenCapturePrompt() {
+        val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        projectionLauncher.launch(mgr.createScreenCaptureIntent())
+    }
+
+    private fun updateStatusText() {
+        val overlayOk = if (Settings.canDrawOverlays(this)) "✓ Đã cấp" else "✗ Chưa cấp"
+        val sfFile = File("${applicationInfo.nativeLibraryDir}/libstockfish.so")
+        val sfOk = if (sfFile.exists()) "✓ Sẵn sàng" else "✗ Thiếu binary"
+        statusText.text = "Quyền cửa sổ nổi: $overlayOk  •  Stockfish 17: $sfOk"
     }
 }
