@@ -27,10 +27,19 @@ object BoardAutoDetector {
 
         var y = yStart
         while (y <= yEnd) {
-            val s1 = scoreCheckerboardRow(fullScreen, 0, w, y + cell * 3 + 6)
-            val s2 = scoreCheckerboardRow(fullScreen, 0, w, y + cell * 4 + 6)
-            val s3 = scoreCheckerboardRow(fullScreen, 0, w, y + cell * 5 + 6)
-            val total = s1 + s2 + s3
+            val y3 = y + cell * 3 + 6
+            val y4 = y + cell * 4 + 6
+            val y5 = y + cell * 5 + 6
+            val s1 = scoreCheckerboardRow(fullScreen, 0, w, y3)
+            val s2 = scoreCheckerboardRow(fullScreen, 0, w, y4)
+            val s3 = scoreCheckerboardRow(fullScreen, 0, w, y5)
+            // Also verify vertical alternation between rank 5 and rank 4
+            val vertScore = if (y4 < h) {
+                val c3 = fullScreen.getPixel((w * 0.85f / 8f).toInt(), y3)
+                val c4 = fullScreen.getPixel((w * 0.85f / 8f).toInt(), y4)
+                if (colorDist(c3, c4) > 45.0) 4.0 else 0.0
+            } else 0.0
+            val total = s1 + s2 + s3 + vertScore
             if (total > bestScore) {
                 bestScore = total
                 bestY = y
@@ -38,7 +47,7 @@ object BoardAutoDetector {
             y += 6
         }
 
-        if (bestY >= 0 && bestScore > 12.0) {
+        if (bestY >= 0 && bestScore > 16.0) {
             return Rect(0, bestY, w, (bestY + w).coerceAtMost(h))
         }
         return null

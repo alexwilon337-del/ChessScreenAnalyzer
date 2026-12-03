@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.8.apk
-          if gh release view v1.2.8 >/dev/null 2>&1; then
-            gh release upload v1.2.8 ChessScreenAnalyzer-v1.2.8.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.9.apk
+          if gh release view v1.2.9 >/dev/null 2>&1; then
+            gh release upload v1.2.9 ChessScreenAnalyzer-v1.2.9.apk --clobber
           else
-            gh release create v1.2.8 ChessScreenAnalyzer-v1.2.8.apk \
-              --title "ChessScreenAnalyzer v1.2.8 (Analysis On/Off Toggle)" \
-              --notes "Add dedicated On/Off analysis toggle button in the Phân tích tab that clears arrows when off and immediately scans when turned on."
+            gh release create v1.2.9 ChessScreenAnalyzer-v1.2.9.apk \
+              --title "ChessScreenAnalyzer v1.2.9 (Fullscreen Arrow Alignment & Memory Fix)" \
+              --notes "Make ArrowOverlayView MATCH_PARENT with FLAG_LAYOUT_NO_LIMITS for pixel-exact alignment, add square highlights, vertical checkerboard check in BoardAutoDetector, and safe Bitmap recycling."
           fi

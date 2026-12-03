@@ -533,21 +533,23 @@ class ScreenCaptureService : Service() {
                 img.height,
                 Bitmap.Config.ARGB_8888
             )
-            fullBmp.copyPixelsFromBuffer(buffer)
-            if (!manualCalibrated) {
-                BoardAutoDetector.detectBoardRect(fullBmp, img.width)?.let { detected ->
-                    boardRect = detected
+            try {
+                fullBmp.copyPixelsFromBuffer(buffer)
+                if (!manualCalibrated) {
+                    BoardAutoDetector.detectBoardRect(fullBmp, img.width)?.let { detected ->
+                        boardRect = detected
+                    }
                 }
+                val maxW = img.width.coerceAtMost(fullBmp.width)
+                val maxH = img.height.coerceAtMost(fullBmp.height)
+                val safeLeft = boardRect.left.coerceIn(0, (maxW - 8).coerceAtLeast(0))
+                val safeTop = boardRect.top.coerceIn(0, (maxH - 8).coerceAtLeast(0))
+                val safeWidth = boardRect.width().coerceIn(8, (maxW - safeLeft).coerceAtLeast(1))
+                val safeHeight = boardRect.height().coerceIn(8, (maxH - safeTop).coerceAtLeast(1))
+                Bitmap.createBitmap(fullBmp, safeLeft, safeTop, safeWidth, safeHeight)
+            } finally {
+                fullBmp.recycle()
             }
-            val maxW = img.width.coerceAtMost(fullBmp.width)
-            val maxH = img.height.coerceAtMost(fullBmp.height)
-            val safeLeft = boardRect.left.coerceIn(0, (maxW - 8).coerceAtLeast(0))
-            val safeTop = boardRect.top.coerceIn(0, (maxH - 8).coerceAtLeast(0))
-            val safeWidth = boardRect.width().coerceIn(8, (maxW - safeLeft).coerceAtLeast(1))
-            val safeHeight = boardRect.height().coerceIn(8, (maxH - safeTop).coerceAtLeast(1))
-            val cropped = Bitmap.createBitmap(fullBmp, safeLeft, safeTop, safeWidth, safeHeight)
-            fullBmp.recycle()
-            cropped
         } finally {
             img.close()
         }
