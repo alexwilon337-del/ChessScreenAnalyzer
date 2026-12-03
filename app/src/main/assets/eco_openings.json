@@ -1,0 +1,179 @@
+[
+  {
+    "key": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w",
+    "eco": "A00",
+    "nameEn": "Starting Position",
+    "nameVi": "Thế cờ xuất phát",
+    "themeVi": "Chuẩn bị triển khai khai cuộc kiểm soát trung tâm.",
+    "nextMoves": [
+      {"uci": "e2e4", "san": "e4", "targetOpeningVi": "Khai cuộc Tốt Vua (Mở / Nửa mở)", "weightPct": 48, "ideaVi": "Đánh thoáng, tấn công nhanh, mở đường Hậu và Tượng."},
+      {"uci": "d2d4", "san": "d4", "targetOpeningVi": "Khai cuộc Tốt Hậu (Gambit Hậu / Ấn Độ)", "weightPct": 35, "ideaVi": "Kiểm soát trung tâm chặt chẽ, thế trận sâu sắc."},
+      {"uci": "c2c4", "san": "c4", "targetOpeningVi": "Khai cuộc Anh (English Opening)", "weightPct": 10, "ideaVi": "Linh hoạt, kiểm soát ô d5 từ xa."},
+      {"uci": "g1f3", "san": "Nf3", "targetOpeningVi": "Khai cuộc Reti", "weightPct": 7, "ideaVi": "Phát triển quân trước, giữ kín ý đồ trung tâm."}
+    ]
+  },
+  {
+    "key": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b",
+    "eco": "B00",
+    "nameEn": "King's Pawn Opening",
+    "nameVi": "Khai cuộc Tốt Vua (1.e4)",
+    "themeVi": "Trắng chiếm trung tâm và mở đường cho Tượng, Hậu phát triển nhanh.",
+    "nextMoves": [
+      {"uci": "c7c5", "san": "c5", "targetOpeningVi": "Phòng thủ Sicilian", "weightPct": 45, "ideaVi": "Đánh bất đối xứng, phản công mạnh ở cánh Hậu."},
+      {"uci": "e7e5", "san": "e5", "targetOpeningVi": "Cờ mở (Ruy Lopez / Italian)", "weightPct": 28, "ideaVi": "Tranh chấp trực diện trung tâm, phát triển quân thoáng."},
+      {"uci": "c7c6", "san": "c6", "targetOpeningVi": "Phòng thủ Caro-Kann", "weightPct": 14, "ideaVi": "Vững chắc, chuẩn bị đẩy d5 giữ cấu trúc tốt đẹp."},
+      {"uci": "e7e6", "san": "e6", "targetOpeningVi": "Phòng thủ Pháp (French)", "weightPct": 13, "ideaVi": "Chắc chắn và phản công chuỗi tốt trung tâm bằng c5."}
+    ]
+  },
+  {
+    "key": "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b",
+    "eco": "D00",
+    "nameEn": "Queen's Pawn Opening",
+    "nameVi": "Khai cuộc Tốt Hậu (1.d4)",
+    "themeVi": "Trắng chiếm trung tâm bền vững, hướng tới thế trận chiến lược.",
+    "nextMoves": [
+      {"uci": "g8f6", "san": "Nf6", "targetOpeningVi": "Hệ thống Ấn Độ (King's / Nimzo-Indian)", "weightPct": 48, "ideaVi": "Ngăn Trắng đẩy e4 ngay, giữ thế trận linh hoạt."},
+      {"uci": "d7d5", "san": "d5", "targetOpeningVi": "Gambit Hậu / Hệ thống London", "weightPct": 40, "ideaVi": "Giữ chắc trung tâm d5, đối đầu trực diện."},
+      {"uci": "f7f5", "san": "f5", "targetOpeningVi": "Phòng thủ Hà Lan (Dutch)", "weightPct": 12, "ideaVi": "Kiểm soát ô e4 và chuẩn bị tấn công cánh Vua."}
+    ]
+  },
+  {
+    "key": "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w",
+    "eco": "B20",
+    "nameEn": "Sicilian Defense",
+    "nameVi": "Phòng thủ Sicilian (1.e4 c5)",
+    "themeVi": "Đen tránh đối xứng, sẵn sàng đổi tốt cánh lấy ưu thế cột c.",
+    "nextMoves": [
+      {"uci": "g1f3", "san": "Nf3", "targetOpeningVi": "Sicilian Mở (Open Sicilian)", "weightPct": 72, "ideaVi": "Chuẩn bị đẩy d4 mở toang trung tâm."},
+      {"uci": "b1c3", "san": "Nc3", "targetOpeningVi": "Sicilian Kín (Closed Sicilian)", "weightPct": 16, "ideaVi": "Tránh lý thuyết nặng, tấn công chậm cánh Vua."},
+      {"uci": "c2c3", "san": "c3", "targetOpeningVi": "Biến Alapin", "weightPct": 12, "ideaVi": "Chuẩn bị d4 tạo cặp tốt trung tâm vững chắc."}
+    ]
+  },
+  {
+    "key": "rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b",
+    "eco": "B27",
+    "nameEn": "Sicilian Defense: 2.Nf3",
+    "nameVi": "Sicilian Mở (1.e4 c5 2.Nf3)",
+    "themeVi": "Trắng chuẩn bị đẩy d4 tranh chấp trung tâm.",
+    "nextMoves": [
+      {"uci": "d7d6", "san": "d6", "targetOpeningVi": "Sicilian Najdorf / Dragon", "weightPct": 46, "ideaVi": "Kiểm soát ô e5, chuẩn bị a6 và b5 phản công."},
+      {"uci": "b8c6", "san": "Nc6", "targetOpeningVi": "Sicilian Sveshnikov / Rossolimo", "weightPct": 30, "ideaVi": "Phát triển Mã gây áp lực lên ô d4."},
+      {"uci": "e7e6", "san": "e6", "targetOpeningVi": "Sicilian Paulsen / Kan / Taimanov", "weightPct": 24, "ideaVi": "Linh hoạt, giữ Tượng f8 sẵn sàng cơ động."}
+    ]
+  },
+  {
+    "key": "rnbqkb1r/1p2pppp/p2p1n2/8/3NP3/2N5/PPP2PPP/R1BQKB1R w",
+    "eco": "B90",
+    "nameEn": "Sicilian Najdorf",
+    "nameVi": "Sicilian biến Najdorf (B90)",
+    "themeVi": "Khai cuộc sắc bén bậc nhất của các đại kiện tướng, hai bên nhập thành trái chiều.",
+    "nextMoves": [
+      {"uci": "c1e3", "san": "Be3", "targetOpeningVi": "English Attack (6.Be3)", "weightPct": 42, "ideaVi": "Nhập thành dài và đẩy tốt g4-h4 công thành."},
+      {"uci": "c1g5", "san": "Bg5", "targetOpeningVi": "Biến 6.Bg5 (Sắc bén nhất)", "weightPct": 30, "ideaVi": "Ghim Mã f6, gây áp lực cực mạnh vào trung tâm."},
+      {"uci": "f1e2", "san": "Be2", "targetOpeningVi": "Biến cổ điển 6.Be2", "weightPct": 28, "ideaVi": "Nhập thành ngắn an toàn và chơi thế trận."}
+    ]
+  },
+  {
+    "key": "r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w",
+    "eco": "C44",
+    "nameEn": "King's Knight Opening",
+    "nameVi": "Khai cuộc Cờ Mở (1.e4 e5 2.Nf3 Nc6)",
+    "themeVi": "Đen bảo vệ tốt e5, chuẩn bị bước vào Ruy Lopez hoặc Italian.",
+    "nextMoves": [
+      {"uci": "f1b5", "san": "Bb5", "targetOpeningVi": "Tây Ban Nha (Ruy Lopez)", "weightPct": 52, "ideaVi": "Gây áp lực gián tiếp lên tốt e5, ưu thế chiến lược dài hạn."},
+      {"uci": "f1c4", "san": "Bc4", "targetOpeningVi": "Ý (Italian Game)", "weightPct": 38, "ideaVi": "Nhắm thẳng ô yếu f7 và kiểm soát trung tâm."},
+      {"uci": "d2d4", "san": "d4", "targetOpeningVi": "Khai cuộc Scotland (Scotch)", "weightPct": 10, "ideaVi": "Mở trung tâm ngay lập tức để lấy không gian."}
+    ]
+  },
+  {
+    "key": "r1bqkbnr/pppp1ppp/2n5/1B2p3/4P3/5N2/PPPP1PPP/RNBQK2R b",
+    "eco": "C60",
+    "nameEn": "Ruy Lopez (Spanish Opening)",
+    "nameVi": "Khai cuộc Tây Ban Nha — Ruy Lopez (C60)",
+    "themeVi": "Tượng b5 gây sức ép bền bỉ lên cấu trúc Đen.",
+    "nextMoves": [
+      {"uci": "a7a6", "san": "a6", "targetOpeningVi": "Ruy Lopez: Morphy Defense", "weightPct": 68, "ideaVi": "Đuổi Tượng b5 và tạo đường thoát cho cánh Hậu."},
+      {"uci": "g8f6", "san": "Nf6", "targetOpeningVi": "Phòng thủ Berlin (Cực kỳ chắc chắn)", "weightPct": 24, "ideaVi": "Phản công tốt e4, hướng về tàn cuộc cân bằng."},
+      {"uci": "f7f5", "san": "f5", "targetOpeningVi": "Schliemann Gambit", "weightPct": 8, "ideaVi": "Phản công táo bạo cánh Vua."}
+    ]
+  },
+  {
+    "key": "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b",
+    "eco": "C50",
+    "nameEn": "Italian Game",
+    "nameVi": "Khai cuộc Ý — Italian Game (C50)",
+    "themeVi": "Tượng c4 nhắm trực tiếp ô f7 gần Vua Đen.",
+    "nextMoves": [
+      {"uci": "f8c5", "san": "Bc5", "targetOpeningVi": "Giuoco Piano", "weightPct": 55, "ideaVi": "Phát triển Tượng cân bằng, chuẩn bị d6 hoặc c6."},
+      {"uci": "g8f6", "san": "Nf6", "targetOpeningVi": "Phòng thủ Hai Mã (Two Knights)", "weightPct": 45, "ideaVi": "Phản công ngay vào tốt e4 của Trắng."}
+    ]
+  },
+  {
+    "key": "rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b",
+    "eco": "D06",
+    "nameEn": "Queen's Gambit",
+    "nameVi": "Gambit Hậu (1.d4 d5 2.c4)",
+    "themeVi": "Trắng thí tạm tốt cánh để phá vỡ trung tâm d5 của Đen.",
+    "nextMoves": [
+      {"uci": "e7e6", "san": "e6", "targetOpeningVi": "Gambit Hậu Từ Chối (QGD)", "weightPct": 50, "ideaVi": "Giữ chắc ô d5 bằng tốt e6."},
+      {"uci": "c7c6", "san": "c6", "targetOpeningVi": "Phòng thủ Slav", "weightPct": 35, "ideaVi": "Giữ d5 mà vẫn mở đường cho Tượng ô trắng c8."},
+      {"uci": "d5c4", "san": "dxc4", "targetOpeningVi": "Gambit Hậu Chấp Nhận (QGA)", "weightPct": 15, "ideaVi": "Ăn tốt và phản công trung tâm bằng c5."}
+    ]
+  },
+  {
+    "key": "rnbqkb1r/pppppppp/5n2/8/2PP4/8/PP2PPPP/RNBQKBNR w",
+    "eco": "A50",
+    "nameEn": "Indian Defense",
+    "nameVi": "Phòng thủ Ấn Độ (1.d4 Nf6 2.c4)",
+    "themeVi": "Cấu trúc linh hoạt, Đen sắp chọn giữa e6 (Nimzo) hoặc g6 (King's Indian).",
+    "nextMoves": [
+      {"uci": "b1c3", "san": "Nc3", "targetOpeningVi": "Chuẩn bị Nimzo-Indian / King's Indian", "weightPct": 65, "ideaVi": "Kiểm soát ô e4, sẵn sàng đẩy e4 chiếm toàn bộ trung tâm."},
+      {"uci": "g1f3", "san": "Nf3", "targetOpeningVi": "Biến tránh Nimzo (Queen's Indian / Catalan)", "weightPct": 35, "ideaVi": "Tránh ghim Bb4, giữ trung tâm linh hoạt."}
+    ]
+  },
+  {
+    "key": "rnbqkb1r/pppppp1p/5np1/8/2PP4/2N5/PP2PPPP/R1BQKBNR w",
+    "eco": "E60",
+    "nameEn": "King's Indian Defense",
+    "nameVi": "Phòng thủ Ấn Độ cánh Vua (King's Indian)",
+    "themeVi": "Đen nhường trung tâm tạm thời để phản công dữ dội cánh Vua bằng f5 và g5.",
+    "nextMoves": [
+      {"uci": "e2e4", "san": "e4", "targetOpeningVi": "King's Indian Chính Tuyến", "weightPct": 78, "ideaVi": "Chiếm trọn trung tâm bằng cặp tốt d4-e4."},
+      {"uci": "g1f3", "san": "Nf3", "targetOpeningVi": "Hệ thống Fianchetto", "weightPct": 22, "ideaVi": "Phát triển quân chắc chắn trước khi mở trung tâm."}
+    ]
+  },
+  {
+    "key": "rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b",
+    "eco": "D02",
+    "nameEn": "London System",
+    "nameVi": "Hệ thống London (1.d4 d5 2.Bf4)",
+    "themeVi": "Hệ thống cực kỳ vững chắc, Trắng dựng tam giác tốt c3-d4-e3 và kiểm soát ô e5.",
+    "nextMoves": [
+      {"uci": "g8f6", "san": "Nf6", "targetOpeningVi": "London Chính Tuyến", "weightPct": 50, "ideaVi": "Phát triển tự nhiên và chuẩn bị c5 phản công."},
+      {"uci": "c7c5", "san": "c5", "targetOpeningVi": "Phản công c5 sớm", "weightPct": 35, "ideaVi": "Gây áp lực ngay vào tốt d4 và cánh Hậu Trắng."},
+      {"uci": "c8f5", "san": "Bf5", "targetOpeningVi": "Biến đối xứng", "weightPct": 15, "ideaVi": "Đưa Tượng ra ngoài chuỗi tốt sớm."}
+    ]
+  },
+  {
+    "key": "rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w",
+    "eco": "B10",
+    "nameEn": "Caro-Kann Defense",
+    "nameVi": "Phòng thủ Caro-Kann (1.e4 c6)",
+    "themeVi": "Phòng thủ siêu chắc chắn, Đen chuẩn bị đẩy d5 với cấu trúc tốt bền vững.",
+    "nextMoves": [
+      {"uci": "d2d4", "san": "d4", "targetOpeningVi": "Caro-Kann Chính Tuyến", "weightPct": 80, "ideaVi": "Chiếm trung tâm d4-e4 trước khi Đen đẩy d5."},
+      {"uci": "b1c3", "san": "Nc3", "targetOpeningVi": "Biến Hai Mã", "weightPct": 20, "ideaVi": "Phát triển quân nhanh, tránh biến Advance."}
+    ]
+  },
+  {
+    "key": "rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w",
+    "eco": "C00",
+    "nameEn": "French Defense",
+    "nameVi": "Phòng thủ Pháp (1.e4 e6)",
+    "themeVi": "Đen chuẩn bị d5 tranh chấp trung tâm và phản công chuỗi tốt bằng c5.",
+    "nextMoves": [
+      {"uci": "d2d4", "san": "d4", "targetOpeningVi": "French Chính Tuyến", "weightPct": 85, "ideaVi": "Dựng cặp tốt d4-e4."},
+      {"uci": "d2d3", "san": "d3", "targetOpeningVi": "King's Indian Attack", "weightPct": 15, "ideaVi": "Tấn công chậm cánh Vua."}
+    ]
+  }
+]
