@@ -1,5 +1,7 @@
 package com.chessanalyzer.app.ui.overlay
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -13,6 +15,7 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import com.chessanalyzer.app.chess.Side
 import com.chessanalyzer.app.engine.AnalysisConfig
 import com.chessanalyzer.app.engine.AttackStyle
@@ -57,10 +60,13 @@ class AnalysisCardView(
     private val telemetryView = TextView(context)
     private val sparklineView = EvalSparklineView(context)
     private val moveQualityView = TextView(context)
+    private val coachView = TextView(context)
+    private val tablebaseView = TextView(context)
     private val summaryView = TextView(context)
     private val candidatesView = TextView(context)
     private val opponentView = TextView(context)
     private val blunderView = TextView(context)
+    private var latestFen: String = ""
 
     private val openingTitleView = TextView(context)
     private val openingThemeView = TextView(context)
@@ -135,15 +141,23 @@ class AnalysisCardView(
         }
         val calibBtn = makeHeaderPill("Khung") { onRecalibrate() }
         val flipBtn = makeHeaderPill("Xoay") { onFlipBottomSide() }
+        val fenBtn = makeHeaderPill("FEN") {
+            if (latestFen.isNotEmpty()) {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("FEN", latestFen))
+                Toast.makeText(context, "Đã chép FEN", Toast.LENGTH_SHORT).show()
+            }
+        }
         val collapseBtn = makeHeaderPill(">") { onCollapse() }
 
         val spacer = View(context).apply { layoutParams = LayoutParams(0, 1, 1f) }
         topBar.addView(logoView)
-        topBar.addView(marginWrap(scanBadgeBtn, left = 10))
+        topBar.addView(marginWrap(scanBadgeBtn, left = 8))
         topBar.addView(spacer)
-        topBar.addView(marginWrap(calibBtn, left = 6))
-        topBar.addView(marginWrap(flipBtn, left = 6))
-        topBar.addView(marginWrap(collapseBtn, left = 6))
+        topBar.addView(marginWrap(fenBtn, left = 4))
+        topBar.addView(marginWrap(calibBtn, left = 4))
+        topBar.addView(marginWrap(flipBtn, left = 4))
+        topBar.addView(marginWrap(collapseBtn, left = 4))
         addView(topBar)
 
         // Segmented Tab Bar (Phân tích | Khai cuộc | Cài đặt)
@@ -280,13 +294,15 @@ class AnalysisCardView(
         }
         analysisContainer.addView(sparklineView)
 
-        listOf(moveQualityView, summaryView, candidatesView, opponentView, blunderView).forEach { tv ->
+        listOf(moveQualityView, coachView, tablebaseView, summaryView, candidatesView, opponentView, blunderView).forEach { tv ->
             tv.setTextColor(Color.WHITE)
             tv.textSize = 12f
-            tv.setPadding(0, 5, 0, 5)
+            tv.setPadding(0, 4, 0, 4)
             analysisContainer.addView(tv)
         }
         moveQualityView.setTextColor(Color.parseColor("#F472B6"))
+        coachView.setTextColor(Color.parseColor("#60A5FA"))
+        tablebaseView.setTextColor(Color.parseColor("#A78BFA"))
         summaryView.setTextColor(Color.parseColor("#E2E8F0"))
         candidatesView.setTextColor(Color.parseColor("#86EFAC"))
         opponentView.setTextColor(Color.parseColor("#FDE68A"))
@@ -636,6 +652,7 @@ class AnalysisCardView(
         post {
             val primary = state.primaryAnalysis
             if (primary != null) {
+                latestFen = primary.fen
                 val clamped = primary.evalCp.coerceIn(-800, 800)
                 evalBar.progress = ((clamped + 800) * 100 / 1600)
 
@@ -651,9 +668,16 @@ class AnalysisCardView(
                 val cloudTag = if (state.cloudEvalCp != null) " • ☁️" else ""
                 telemetryView.text = "d${primary.depth} • $npsStr$cloudTag"
 
+                val accStr = String.format("%.1f%%", state.accuracyPct)
                 moveQualityView.text = state.lastMoveQuality?.let { q ->
-                    "Nước vừa đi: ${q.symbol} ${q.labelVi}"
-                } ?: ""
+                    "Nước vừa đi: ${q.symbol} ${q.labelVi} • Chính xác: $accStr"
+                } ?: "Độ chính xác: $accStr"
+
+                coachView.text = state.coachNoteVi
+                coachView.visibility = if (state.coachNoteVi.isNotEmpty()) View.VISIBLE else View.GONE
+
+                tablebaseView.text = state.tablebaseSummaryVi.orEmpty()
+                tablebaseView.visibility = if (state.tablebaseSummaryVi != null) View.VISIBLE else View.GONE
 
                 summaryView.text = primary.summaryVi
 

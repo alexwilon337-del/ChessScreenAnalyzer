@@ -26,6 +26,7 @@ import com.chessanalyzer.app.chess.Piece
 import com.chessanalyzer.app.chess.Side
 import com.chessanalyzer.app.engine.AnalysisConfig
 import com.chessanalyzer.app.engine.MoveAnalyzer
+import com.chessanalyzer.app.engine.MoveCoach
 import com.chessanalyzer.app.engine.MoveQuality
 import com.chessanalyzer.app.engine.PositionAnalysis
 import com.chessanalyzer.app.engine.StockfishEngine
@@ -51,6 +52,9 @@ data class LiveAnalysisState(
     val opponentAnalysis: PositionAnalysis? = null,
     val openingEntry: OpeningEntry? = null,
     val lastMoveQuality: MoveQuality? = null,
+    val accuracyPct: Double = 100.0,
+    val coachNoteVi: String = "",
+    val tablebaseSummaryVi: String? = null,
     val winPctHistory: List<Double> = emptyList(),
     val cloudEvalCp: Int? = null,
     val cloudBestMove: String? = null,
@@ -103,6 +107,7 @@ class ScreenCaptureService : Service() {
     private var lastTurn: Side = Side.WHITE
     private var prevWinPct: Double? = null
     private val winPctHistory = ArrayDeque<Double>()
+    private val winDrops = mutableListOf<Double>()
 
     override fun onCreate() {
         super.onCreate()
@@ -293,11 +298,24 @@ class ScreenCaptureService : Service() {
             LichessApiClient.fetchCloudEval(primaryFen)
         } else null
 
+        val tablebase = if (config.useLichessOnline && MoveCoach.countPieces(primaryFen) <= 7) {
+            LichessApiClient.fetchTablebase(primaryFen)
+        } else null
+
         val currWinPct = primaryAnalysis.winPct
-        val moveQuality = prevWinPct?.let { MoveAnalyzer.classifyMoveByWinDrop(it, currWinPct) }
+        val moveQuality = prevWinPct?.let { prev ->
+            val drop = (prev - currWinPct).coerceAtLeast(0.0)
+            winDrops.add(drop)
+            MoveAnalyzer.classifyMoveByWinDrop(prev, currWinPct)
+        }
         prevWinPct = currWinPct
         if (winPctHistory.size >= 24) winPctHistory.removeFirst()
         winPctHistory.addLast(currWinPct)
+
+        val coachNote = primaryAnalysis.candidates.firstOrNull()?.let { best ->
+            MoveCoach.explainBestMove(primaryFen, best)
+        }.orEmpty()
+        val accuracy = MoveCoach.computeAccuracyPct(winDrops)
 
         overlayManager.updateState(
             LiveAnalysisState(
@@ -306,6 +324,9 @@ class ScreenCaptureService : Service() {
                 opponentAnalysis = opponentAnalysis,
                 openingEntry = opening,
                 lastMoveQuality = moveQuality,
+                accuracyPct = accuracy,
+                coachNoteVi = coachNote,
+                tablebaseSummaryVi = tablebase,
                 winPctHistory = winPctHistory.toList(),
                 cloudEvalCp = cloudEval?.first,
                 cloudBestMove = cloudEval?.second,

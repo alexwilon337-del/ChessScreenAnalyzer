@@ -65,6 +65,32 @@ object LichessApiClient {
         }
     }
 
+    suspend fun fetchTablebase(fen: String): String? = withContext(Dispatchers.IO) {
+        try {
+            val encoded = URLEncoder.encode(fen, "UTF-8")
+            val url = URL("https://tablebase.lichess.ovh/standard?fen=$encoded")
+            val body = getWithTimeout(url, 1500) ?: return@withContext null
+            val json = JSONObject(body)
+            val category = json.optString("category", "")
+            val dtz = if (json.has("dtz") && !json.isNull("dtz")) json.optInt("dtz") else null
+            val moves = json.optJSONArray("moves")
+            val topSan = if (moves != null && moves.length() > 0) moves.getJSONObject(0).optString("san", "") else ""
+            val outcomeVi = when (category) {
+                "win" -> "Thắng tuyệt đối (Tablebase)"
+                "cursed-win" -> "Thắng nhưng dính luật 50 nước"
+                "draw" -> "Hòa lý thuyết (Tablebase)"
+                "blessed-loss" -> "Thua nhưng cầm hòa được 50 nước"
+                "loss" -> "Thua nếu đối thủ đánh chuẩn"
+                else -> return@withContext null
+            }
+            val dtzPart = dtz?.let { " • DTZ ${kotlin.math.abs(it)}" } ?: ""
+            val movePart = if (topSan.isNotEmpty()) " • Chuẩn: $topSan" else ""
+            "🏁 Syzygy 7 quân: $outcomeVi$dtzPart$movePart"
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun getWithTimeout(url: URL, timeoutMs: Int): String? {
         val conn = (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = timeoutMs
