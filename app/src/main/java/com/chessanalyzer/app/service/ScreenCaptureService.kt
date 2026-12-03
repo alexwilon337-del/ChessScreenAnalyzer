@@ -107,6 +107,8 @@ class ScreenCaptureService : Service() {
 
     private var prevBoard: BoardState? = null
     private var lastTurn: Side = Side.WHITE
+    @Volatile
+    private var lastBoardSnap: Bitmap? = null
     private var prevWinPct: Double? = null
     private val winPctHistory = ArrayDeque<Double>()
     private val winDrops = mutableListOf<Double>()
@@ -233,6 +235,8 @@ class ScreenCaptureService : Service() {
         scanJob?.cancel()
         analysisJob?.cancel()
         scope.cancel()
+        lastBoardSnap?.recycle()
+        lastBoardSnap = null
         overlayManager.hide()
         engine.close()
         virtualDisplay?.release()
@@ -261,13 +265,13 @@ class ScreenCaptureService : Service() {
     private fun startScanLoop() {
         scanJob?.cancel()
         scanJob = scope.launch {
-            var lastBoardSnap: Bitmap? = null
             while (isActive) {
                 if (autoScanEnabled) {
                     val bmp = captureBoardBitmap()
                     if (bmp != null) {
+                        val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
                         lastBoardSnap?.recycle()
-                        lastBoardSnap = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                        lastBoardSnap = copy
                         val gray64 = downsampleGray64(bmp)
                         if (diffDetector.shouldTriggerScan(gray64)) {
                             launchAnalysis(bmp)
@@ -283,7 +287,6 @@ class ScreenCaptureService : Service() {
                 }
                 delay(config.scanIntervalMs.coerceIn(400L, 2500L))
             }
-            lastBoardSnap?.recycle()
         }
     }
 
@@ -302,12 +305,43 @@ class ScreenCaptureService : Service() {
     private fun triggerSingleScan() {
         analysisJob?.cancel()
         engine.cancelCurrentSearch()
+        overlayManager.updateState(
+            LiveAnalysisState(
+                isScanning = autoScanEnabled,
+                statusText = "Đang quét lại bàn cờ..."
+            ),
+            boardRect
+        )
         analysisJob = scope.launch {
-            val bmp = captureBoardBitmap() ?: return@launch
-            try {
-                analyzeBitmap(bmp)
-            } finally {
-                bmp.recycle()
+            val fresh = captureBoardBitmap()
+            if (fresh != null) {
+                val copy = fresh.copy(Bitmap.Config.ARGB_8888, false)
+                lastBoardSnap?.recycle()
+                lastBoardSnap = copy
+                try {
+                    analyzeBitmap(fresh)
+                } finally {
+                    fresh.recycle()
+                }
+            } else {
+                val cached = lastBoardSnap?.let {
+                    if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null
+                }
+                if (cached != null) {
+                    try {
+                        analyzeBitmap(cached)
+                    } finally {
+                        cached.recycle()
+                    }
+                } else {
+                    overlayManager.updateState(
+                        LiveAnalysisState(
+                            isScanning = autoScanEnabled,
+                            statusText = "Chưa có khung hình từ màn hình — hãy kiểm tra quyền Chụp màn hình hoặc mở bàn cờ lên."
+                        ),
+                        boardRect
+                    )
+                }
             }
         }
     }
