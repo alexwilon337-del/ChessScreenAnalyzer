@@ -123,7 +123,9 @@ class FloatingOverlayManager(
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
-            )
+            ).apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
             wm.addView(view, params)
             calibrationView = view
         }
@@ -144,6 +146,7 @@ class FloatingOverlayManager(
             x = rect.left
             y = rect.top
             alpha = 0.78f
+            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
         wm.addView(view, params)
         arrowView = view

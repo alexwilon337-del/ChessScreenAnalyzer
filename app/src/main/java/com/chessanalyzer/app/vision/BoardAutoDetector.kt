@@ -27,18 +27,18 @@ object BoardAutoDetector {
 
         var y = yStart
         while (y <= yEnd) {
-            // Sample near top border of middle ranks (ranks 5, 4, 3) which are usually empty
-            val score = scoreCheckerboardRow(fullScreen, 0, w, y + cell * 3 + 8) +
-                scoreCheckerboardRow(fullScreen, 0, w, y + cell * 4 + 8) +
-                scoreCheckerboardRow(fullScreen, 0, w, y + cell * 5 + 8)
-            if (score > bestScore) {
-                bestScore = score
+            val s1 = scoreCheckerboardRow(fullScreen, 0, w, y + cell * 3 + 6)
+            val s2 = scoreCheckerboardRow(fullScreen, 0, w, y + cell * 4 + 6)
+            val s3 = scoreCheckerboardRow(fullScreen, 0, w, y + cell * 5 + 6)
+            val total = s1 + s2 + s3
+            if (total > bestScore) {
+                bestScore = total
                 bestY = y
             }
-            y += 8
+            y += 6
         }
 
-        if (bestY >= 0 && bestScore > 260.0) {
+        if (bestY >= 0 && bestScore > 12.0) {
             return Rect(0, bestY, w, (bestY + w).coerceAtMost(h))
         }
         return null
@@ -48,15 +48,22 @@ object BoardAutoDetector {
         if (y !in 0 until bmp.height) return 0.0
         val cellW = boardW / 8f
         val samples = IntArray(8) { col ->
-            val x = (left + (col + 0.12f) * cellW).toInt().coerceIn(0, bmp.width - 1)
+            // Sample near top-right corner of square to avoid pieces & left-edge coordinates
+            val x = (left + (col + 0.85f) * cellW).toInt().coerceIn(0, bmp.width - 1)
             bmp.getPixel(x, y)
         }
-        var diffSum = 0.0
+        var alternatingPairs = 0
         for (i in 0 until 7) {
-            diffSum += colorDist(samples[i], samples[i + 1])
+            if (colorDist(samples[i], samples[i + 1]) > 45.0) {
+                alternatingPairs++
+            }
         }
-        val evenConsistency = colorDist(samples[0], samples[2]) + colorDist(samples[2], samples[4])
-        return (diffSum / 7.0) - (evenConsistency / 3.0)
+        // Check if even squares match each other
+        var evenMatches = 0
+        for (i in listOf(0, 2, 4)) {
+            if (colorDist(samples[i], samples[i + 2]) < 35.0) evenMatches++
+        }
+        return alternatingPairs.toDouble() + evenMatches * 1.5
     }
 
     private fun colorDist(c1: Int, c2: Int): Double =

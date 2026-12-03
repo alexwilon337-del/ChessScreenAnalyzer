@@ -11,10 +11,10 @@ import kotlin.math.abs
 
 /**
  * On-device deterministic 64-square classifier:
- * 1. Samples square border pixels to estimate background color.
- * 2. Measures foreground pixel ratio in the center 70% to detect empty vs occupied squares.
- * 3. Classifies piece color via foreground luminance relative to background.
- * 4. Classifies piece type using vertical profile (top/mid/base width & fill density).
+ * 1. Samples the 4 corners of each square for pure background color (immune to pieces).
+ * 2. Measures foreground ratio in the center 64% (immune to edge coordinates a-h/1-8).
+ * 3. Classifies piece color via bright-interior pixel ratio.
+ * 4. Classifies piece type using vertical profile + horizontal asymmetry (Knight).
  */
 class TemplateBoardRecognizer : BoardRecognizer {
 
@@ -42,7 +42,6 @@ class TemplateBoardRecognizer : BoardRecognizer {
         for (side in listOf(Side.WHITE, Side.BLACK)) {
             val kingIndices = squares.indices.filter { squares[it]?.side == side && squares[it]?.type == PieceType.KING }
             if (kingIndices.isEmpty()) {
-                // Promote the most likely King candidate (Queen/Rook/Bishop on back rank or anywhere)
                 val backRows = if (side == Side.WHITE) listOf(7, 0, 6, 1) else listOf(0, 7, 1, 6)
                 val candidate = squares.indices
                     .filter { squares[it]?.side == side && squares[it]?.type != PieceType.PAWN }
@@ -62,7 +61,6 @@ class TemplateBoardRecognizer : BoardRecognizer {
                     squares[candidate] = Piece(side, PieceType.KING)
                 }
             } else if (kingIndices.size > 1) {
-                // Keep first king, demote extras to Queen
                 kingIndices.drop(1).forEach { idx ->
                     squares[idx] = Piece(side, PieceType.QUEEN)
                 }
@@ -71,25 +69,21 @@ class TemplateBoardRecognizer : BoardRecognizer {
     }
 
     private fun classifyCell(bmp: Bitmap, x0: Int, y0: Int, w: Int, h: Int): Piece? {
-        // Sample border ring for square background color
-        val bgSamples = mutableListOf<Int>()
-        for (dx in listOf(2, w / 2, w - 3)) {
-            bgSamples.add(bmp.getPixel((x0 + dx).coerceIn(0, bmp.width - 1), (y0 + 2).coerceIn(0, bmp.height - 1)))
-            bgSamples.add(bmp.getPixel((x0 + dx).coerceIn(0, bmp.width - 1), (y0 + h - 3).coerceIn(0, bmp.height - 1)))
-        }
-        val bgR = bgSamples.map { Color.red(it) }.average()
-        val bgG = bgSamples.map { Color.green(it) }.average()
-        val bgB = bgSamples.map { Color.blue(it) }.average()
+        // Sample 4 extreme corners (top-right, top-left, bottom-right) avoiding bottom-left coordinates
+        val c1 = bmp.getPixel((x0 + 3).coerceIn(0, bmp.width - 1), (y0 + 3).coerceIn(0, bmp.height - 1))
+        val c2 = bmp.getPixel((x0 + w - 4).coerceIn(0, bmp.width - 1), (y0 + 3).coerceIn(0, bmp.height - 1))
+        val c3 = bmp.getPixel((x0 + w - 4).coerceIn(0, bmp.width - 1), (y0 + h - 4).coerceIn(0, bmp.height - 1))
+        val bgR = (Color.red(c1) + Color.red(c2) + Color.red(c3)) / 3.0
+        val bgG = (Color.green(c1) + Color.green(c2) + Color.green(c3)) / 3.0
+        val bgB = (Color.blue(c1) + Color.blue(c2) + Color.blue(c3)) / 3.0
 
         val grid = 16
         val fgMask = BooleanArray(grid * grid)
         var fgCount = 0
         var brightCount = 0
-        var darkCount = 0
 
-        // Sample center 60% to ignore square border coordinates (a-h / 1-8)
-        val padX = (w * 0.20).toInt()
-        val padY = (h * 0.20).toInt()
+        val padX = (w * 0.18).toInt()
+        val padY = (h * 0.18).toInt()
         val innerW = (w - 2 * padX).coerceAtLeast(1)
         val innerH = (h - 2 * padY).coerceAtLeast(1)
 
@@ -99,29 +93,42 @@ class TemplateBoardRecognizer : BoardRecognizer {
                 val px = (x0 + padX + gx * innerW / grid).coerceIn(0, bmp.width - 1)
                 val c = bmp.getPixel(px, py)
                 val dist = abs(Color.red(c) - bgR) + abs(Color.green(c) - bgG) + abs(Color.blue(c) - bgB)
-                if (dist > 60.0) {
+                if (dist > 55.0) {
                     fgMask[gy * grid + gx] = true
                     fgCount++
                     val lum = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
-                    if (lum > 175.0) brightCount++
-                    else if (lum < 95.0) darkCount++
+                    if (lum > 185.0) brightCount++
                 }
             }
         }
 
         val fillRatio = fgCount.toDouble() / (grid * grid)
-        if (fillRatio < 0.09) return null // Empty square
+        if (fillRatio < 0.09) return null
 
-        val side = if (brightCount > darkCount) Side.WHITE else Side.BLACK
+        val side = if (brightCount >= (fgCount * 0.18).coerceAtLeast(3.0)) Side.WHITE else Side.BLACK
 
-        // Compute top/middle/bottom silhouette density for piece type
         var topFill = 0
         var midFill = 0
         var botFill = 0
+        var topWidth = 0
+        var asymCount = 0
+
         for (gy in 0 until grid) {
             var rowCount = 0
+            var minX = grid
+            var maxX = -1
             for (gx in 0 until grid) {
-                if (fgMask[gy * grid + gx]) rowCount++
+                if (fgMask[gy * grid + gx]) {
+                    rowCount++
+                    if (gx < minX) minX = gx
+                    if (gx > maxX) maxX = gx
+                }
+                if (gx < grid / 2 && fgMask[gy * grid + gx] != fgMask[gy * grid + (grid - 1 - gx)]) {
+                    asymCount++
+                }
+            }
+            if (gy in 1..3 && maxX >= minX) {
+                topWidth = maxOf(topWidth, maxX - minX + 1)
             }
             when {
                 gy < 5 -> topFill += rowCount
@@ -130,12 +137,13 @@ class TemplateBoardRecognizer : BoardRecognizer {
             }
         }
 
+        val asymRatio = asymCount.toDouble() / (grid * grid / 2)
         val type = when {
-            fillRatio < 0.25 && topFill < 18 -> PieceType.PAWN
-            topFill >= 24 && botFill >= 36 && midFill >= 30 -> PieceType.QUEEN
-            topFill >= 22 && botFill >= 34 && fillRatio >= 0.36 -> PieceType.KING
-            topFill >= 20 && midFill >= 22 && botFill >= 28 -> PieceType.ROOK
-            midFill >= 24 && topFill in 12..25 -> PieceType.KNIGHT
+            fillRatio < 0.24 && topFill < 18 -> PieceType.PAWN
+            asymRatio > 0.26 && fillRatio in 0.22..0.46 -> PieceType.KNIGHT
+            topFill >= 22 && botFill >= 34 && topWidth >= 9 -> PieceType.QUEEN
+            topFill >= 20 && botFill >= 32 && fillRatio >= 0.34 -> PieceType.KING
+            topFill >= 18 && midFill >= 20 && topWidth >= 8 -> PieceType.ROOK
             else -> PieceType.BISHOP
         }
 

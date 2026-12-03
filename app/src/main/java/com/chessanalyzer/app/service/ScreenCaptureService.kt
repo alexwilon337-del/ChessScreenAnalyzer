@@ -223,6 +223,10 @@ class ScreenCaptureService : Service() {
                 mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
                 setupVirtualDisplay()
                 startScanLoop()
+                scope.launch {
+                    delay(600)
+                    triggerSingleScan()
+                }
             } catch (e: Exception) {
                 overlayManager.updateState(
                     LiveAnalysisState(
@@ -232,11 +236,11 @@ class ScreenCaptureService : Service() {
                     boardRect
                 )
             }
-        }
-
-        // Immediately analyze starting position so user sees real Stockfish 17 suggestions right away
-        allOpenings.firstOrNull()?.let { startEntry ->
-            analyzeSelectedOpening(startEntry)
+        } else {
+            // Opened without MediaProjection -> run starting position demo
+            allOpenings.firstOrNull()?.let { startEntry ->
+                analyzeSelectedOpening(startEntry)
+            }
         }
 
         return START_NOT_STICKY
