@@ -4,12 +4,17 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import com.chessanalyzer.app.chess.Side
+import com.chessanalyzer.app.engine.AnalysisConfig
+import com.chessanalyzer.app.engine.AttackStyle
+import com.chessanalyzer.app.engine.EloPreset
 import com.chessanalyzer.app.service.LiveAnalysisState
 
 class AnalysisCardView(
@@ -17,6 +22,9 @@ class AnalysisCardView(
     private val onTurnOverride: (Side?) -> Unit,
     private val onFlipBottomSide: () -> Unit,
     private val onRecalibrate: () -> Unit,
+    private val onConfigChanged: (AnalysisConfig) -> Unit,
+    private val onToggleScan: () -> Unit,
+    private val onClose: () -> Unit,
     private val onCollapse: () -> Unit
 ) : LinearLayout(context) {
 
@@ -27,6 +35,17 @@ class AnalysisCardView(
     private val candidatesView = TextView(context)
     private val opponentView = TextView(context)
     private val blunderView = TextView(context)
+
+    private val settingsPanel = LinearLayout(context)
+    private val eloButtons = mutableListOf<Button>()
+    private val styleButtons = mutableListOf<Button>()
+    private val bottomPriorityCheck = CheckBox(context)
+    private val bothSidesCheck = CheckBox(context)
+    private val lichessCheck = CheckBox(context)
+    private val scanToggleBtn = Button(context)
+
+    private var currentConfig = AnalysisConfig()
+    private var suppressCallbacks = false
 
     init {
         orientation = VERTICAL
@@ -47,6 +66,13 @@ class AnalysisCardView(
             textSize = 14f
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
+        val settingsBtn = Button(context).apply {
+            text = "⚙"
+            textSize = 12f
+            setOnClickListener {
+                settingsPanel.visibility = if (settingsPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            }
+        }
         val calibBtn = Button(context).apply {
             text = "Khung"
             textSize = 11f
@@ -58,15 +84,19 @@ class AnalysisCardView(
             setOnClickListener { onFlipBottomSide() }
         }
         val minBtn = Button(context).apply {
-            text = "Thu gọn"
+            text = "Ẩn"
             textSize = 11f
             setOnClickListener { onCollapse() }
         }
         header.addView(titleView)
+        header.addView(settingsBtn)
         header.addView(flipBtn)
         header.addView(calibBtn)
         header.addView(minBtn)
         addView(header)
+
+        buildSettingsPanel()
+        addView(settingsPanel)
 
         evalBar.apply {
             max = 100
@@ -113,6 +143,151 @@ class AnalysisCardView(
 
         scroll.addView(body)
         addView(scroll)
+    }
+
+    private fun buildSettingsPanel() {
+        settingsPanel.apply {
+            orientation = VERTICAL
+            visibility = View.GONE
+            setPadding(16, 12, 16, 12)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1E293B"))
+                cornerRadius = 18f
+            }
+        }
+
+        val eloLabel = TextView(context).apply {
+            text = "Mức Elo mục tiêu"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+        }
+        settingsPanel.addView(eloLabel)
+
+        val eloRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        val shortEloLabels = listOf("1350", "1800", "2200", "2700+", "Max")
+        EloPreset.entries.forEachIndexed { idx, preset ->
+            val btn = Button(context).apply {
+                text = shortEloLabels[idx]
+                textSize = 10f
+                setPadding(4, 4, 4, 4)
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    currentConfig = currentConfig.copy(eloPreset = preset)
+                    highlightConfigButtons()
+                    onConfigChanged(currentConfig)
+                }
+            }
+            eloButtons.add(btn)
+            eloRow.addView(btn)
+        }
+        settingsPanel.addView(eloRow)
+
+        val styleLabel = TextView(context).apply {
+            text = "Phong cách tấn công"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 11.5f
+        }
+        settingsPanel.addView(styleLabel)
+
+        val styleRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        AttackStyle.entries.forEach { style ->
+            val btn = Button(context).apply {
+                text = style.label
+                textSize = 10.5f
+                setPadding(6, 4, 6, 4)
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+                setOnClickListener {
+                    currentConfig = currentConfig.copy(attackStyle = style)
+                    highlightConfigButtons()
+                    onConfigChanged(currentConfig)
+                }
+            }
+            styleButtons.add(btn)
+            styleRow.addView(btn)
+        }
+        settingsPanel.addView(styleRow)
+
+        bottomPriorityCheck.apply {
+            text = "Ưu tiên bên dưới (Củ Sen)"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setOnCheckedChangeListener { _, checked ->
+                if (suppressCallbacks) return@setOnCheckedChangeListener
+                currentConfig = currentConfig.copy(prioritizeBottomSide = checked)
+                onConfigChanged(currentConfig)
+            }
+        }
+        bothSidesCheck.apply {
+            text = "Phân tích cả 2 bên Trắng & Đen"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setOnCheckedChangeListener { _, checked ->
+                if (suppressCallbacks) return@setOnCheckedChangeListener
+                currentConfig = currentConfig.copy(analyzeBothSides = checked)
+                onConfigChanged(currentConfig)
+            }
+        }
+        lichessCheck.apply {
+            text = "Lichess Masters % (Online)"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setOnCheckedChangeListener { _, checked ->
+                if (suppressCallbacks) return@setOnCheckedChangeListener
+                currentConfig = currentConfig.copy(useLichessOnline = checked)
+                onConfigChanged(currentConfig)
+            }
+        }
+        settingsPanel.addView(bottomPriorityCheck)
+        settingsPanel.addView(bothSidesCheck)
+        settingsPanel.addView(lichessCheck)
+
+        val actionRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        scanToggleBtn.apply {
+            text = "Tạm dừng quét"
+            textSize = 11.5f
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { onToggleScan() }
+        }
+        val closeBtn = Button(context).apply {
+            text = "Tắt nút nổi"
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#FCA5A5"))
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { onClose() }
+        }
+        actionRow.addView(scanToggleBtn)
+        actionRow.addView(closeBtn)
+        settingsPanel.addView(actionRow)
+    }
+
+    fun setInitialConfig(config: AnalysisConfig, isScanning: Boolean) {
+        post {
+            suppressCallbacks = true
+            currentConfig = config
+            highlightConfigButtons()
+            bottomPriorityCheck.isChecked = config.prioritizeBottomSide
+            bothSidesCheck.isChecked = config.analyzeBothSides
+            lichessCheck.isChecked = config.useLichessOnline
+            scanToggleBtn.text = if (isScanning) "Tạm dừng quét" else "Tiếp tục quét"
+            suppressCallbacks = false
+        }
+    }
+
+    private fun highlightConfigButtons() {
+        val activeIdx = EloPreset.entries.indexOf(currentConfig.eloPreset)
+        eloButtons.forEachIndexed { idx, btn ->
+            btn.setTextColor(if (idx == activeIdx) Color.parseColor("#22C55E") else Color.WHITE)
+        }
+        val activeStyleIdx = AttackStyle.entries.indexOf(currentConfig.attackStyle)
+        styleButtons.forEachIndexed { idx, btn ->
+            btn.setTextColor(if (idx == activeStyleIdx) Color.parseColor("#38BDF8") else Color.WHITE)
+        }
+    }
+
+    fun updateScanButton(isScanning: Boolean) {
+        post {
+            scanToggleBtn.text = if (isScanning) "Tạm dừng quét" else "Tiếp tục quét"
+        }
     }
 
     fun render(state: LiveAnalysisState) {

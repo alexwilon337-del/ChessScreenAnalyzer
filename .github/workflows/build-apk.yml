@@ -58,7 +58,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.0.0.apk
-          gh release create v1.0.0 ChessScreenAnalyzer-v1.0.0.apk \
-            --title "ChessScreenAnalyzer v1.0.0" \
-            --notes "Android floating chess analyzer with Stockfish 17 NNUE, Elo/style presets, and ECO opening predictions." \
-            --clobber || gh release upload v1.0.0 ChessScreenAnalyzer-v1.0.0.apk --clobber
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 ChessScreenAnalyzer-v1.0.0.apk --clobber
+          else
+            gh release create v1.0.0 ChessScreenAnalyzer-v1.0.0.apk \
+              --title "ChessScreenAnalyzer v1.0.0" \
+              --notes "Android floating chess analyzer with Stockfish 17 NNUE, Elo/style presets, and ECO opening predictions."
+          fi

@@ -120,6 +120,10 @@ class ScreenCaptureService : Service() {
                 bottomSideOverride = next
                 triggerSingleScan()
             },
+            onConfigChanged = { newConfig ->
+                config = newConfig
+                triggerSingleScan()
+            },
             onCorrectSquare = { idx, piece ->
                 applySquareCorrection(idx, piece)
             },
@@ -159,6 +163,7 @@ class ScreenCaptureService : Service() {
             mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
             setupVirtualDisplay()
             overlayManager.show()
+            overlayManager.setInitialConfig(config, autoScanEnabled)
             startScanLoop()
         }
 

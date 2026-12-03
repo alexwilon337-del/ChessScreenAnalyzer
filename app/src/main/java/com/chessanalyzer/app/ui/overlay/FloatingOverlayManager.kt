@@ -14,6 +14,7 @@ import android.view.WindowManager
 import android.widget.TextView
 import com.chessanalyzer.app.chess.Piece
 import com.chessanalyzer.app.chess.Side
+import com.chessanalyzer.app.engine.AnalysisConfig
 import com.chessanalyzer.app.service.LiveAnalysisState
 import kotlin.math.abs
 
@@ -23,6 +24,7 @@ class FloatingOverlayManager(
     private val onRecalibrate: () -> Unit,
     private val onTurnOverride: (Side?) -> Unit,
     private val onFlipBottomSide: () -> Unit,
+    private val onConfigChanged: (AnalysisConfig) -> Unit,
     private val onCorrectSquare: (Int, Piece?) -> Unit,
     private val onClose: () -> Unit
 ) {
@@ -64,6 +66,13 @@ class FloatingOverlayManager(
     fun setScanningBadge(scanning: Boolean) {
         mainHandler.post {
             bubbleView?.text = if (scanning) "♟️ ON" else "♟️ PAUSE"
+            cardView?.updateScanButton(scanning)
+        }
+    }
+
+    fun setInitialConfig(config: AnalysisConfig, isScanning: Boolean) {
+        mainHandler.post {
+            cardView?.setInitialConfig(config, isScanning)
         }
     }
 
@@ -197,6 +206,9 @@ class FloatingOverlayManager(
                 toggleCard(forceCollapse = true)
                 onRecalibrate()
             },
+            onConfigChanged = onConfigChanged,
+            onToggleScan = onToggleScan,
+            onClose = onClose,
             onCollapse = { toggleCard(forceCollapse = true) }
         ).apply {
             visibility = View.GONE
