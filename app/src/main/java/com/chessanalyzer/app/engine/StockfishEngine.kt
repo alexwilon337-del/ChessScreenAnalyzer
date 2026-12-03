@@ -36,7 +36,7 @@ class StockfishEngine(private val binaryPath: String) {
         cancelCurrentSearch()
         mutex.withLock {
             ensureStarted()
-            applyStrength(config.eloPreset)
+            applyStrength(config.effectiveUciElo())
 
             val turn = if (fen.split(" ").getOrNull(1) == "b") Side.BLACK else Side.WHITE
 
@@ -61,7 +61,7 @@ class StockfishEngine(private val binaryPath: String) {
             val probs = MoveAnalyzer.computeProbabilities(
                 sortedInfos.map { it.scoreCp },
                 boosts,
-                config.eloPreset.temperature
+                config.effectiveTemperature()
             )
 
             val candidates = sortedInfos.mapIndexed { idx, info ->
@@ -178,15 +178,16 @@ class StockfishEngine(private val binaryPath: String) {
         readUntil("readyok")
     }
 
-    private fun applyStrength(preset: EloPreset) {
-        if (lastAppliedElo == preset.uciElo) return
-        if (preset.uciElo == null) {
+    private fun applyStrength(uciElo: Int?) {
+        if (lastAppliedElo == uciElo) return
+        if (uciElo == null) {
             send("setoption name UCI_LimitStrength value false")
         } else {
+            val clamped = uciElo.coerceIn(1320, 3190)
             send("setoption name UCI_LimitStrength value true")
-            send("setoption name UCI_Elo value ${preset.uciElo}")
+            send("setoption name UCI_Elo value $clamped")
         }
-        lastAppliedElo = preset.uciElo
+        lastAppliedElo = uciElo
     }
 
     private fun send(cmd: String) {

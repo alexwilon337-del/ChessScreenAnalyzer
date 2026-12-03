@@ -154,8 +154,10 @@ class ScreenCaptureService : Service() {
 
         val eloIdx = intent?.getIntExtra(EXTRA_ELO_INDEX, 3) ?: 3
         val styleIdx = intent?.getIntExtra(EXTRA_STYLE_INDEX, 1) ?: 1
+        val preset = com.chessanalyzer.app.engine.EloPreset.entries.getOrElse(eloIdx) { com.chessanalyzer.app.engine.EloPreset.ELO_2700 }
         config = AnalysisConfig(
-            eloPreset = com.chessanalyzer.app.engine.EloPreset.entries.getOrElse(eloIdx) { com.chessanalyzer.app.engine.EloPreset.ELO_2700 },
+            eloPreset = preset,
+            customElo = preset.uciElo,
             attackStyle = com.chessanalyzer.app.engine.AttackStyle.entries.getOrElse(styleIdx) { com.chessanalyzer.app.engine.AttackStyle.BALANCED },
             prioritizeBottomSide = intent?.getBooleanExtra(EXTRA_BOTTOM_PRIORITY, true) ?: true,
             analyzeBothSides = intent?.getBooleanExtra(EXTRA_BOTH_SIDES, true) ?: true,
@@ -232,7 +234,7 @@ class ScreenCaptureService : Service() {
                         }
                     }
                 }
-                delay(800)
+                delay(config.scanIntervalMs.coerceIn(400L, 2500L))
             }
         }
     }

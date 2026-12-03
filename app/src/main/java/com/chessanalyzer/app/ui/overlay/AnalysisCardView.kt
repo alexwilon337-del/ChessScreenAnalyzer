@@ -7,15 +7,15 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
 import android.widget.TextView
 import com.chessanalyzer.app.chess.Side
 import com.chessanalyzer.app.engine.AnalysisConfig
 import com.chessanalyzer.app.engine.AttackStyle
-import com.chessanalyzer.app.engine.EloPreset
 import com.chessanalyzer.app.service.LiveAnalysisState
 import kotlin.math.abs
 
@@ -31,28 +31,51 @@ class AnalysisCardView(
     private val onDragWindow: (dx: Int, dy: Int) -> Unit
 ) : LinearLayout(context) {
 
-    private val titleView = TextView(context)
-    private val telemetryView = TextView(context)
+    private enum class Tab { ANALYSIS, OPENING, SETTINGS }
+
+    private var activeTab = Tab.ANALYSIS
+    private val tabButtons = mutableListOf<Button>()
+    private val analysisContainer = LinearLayout(context)
+    private val openingContainer = LinearLayout(context)
+    private val settingsContainer = LinearLayout(context)
+
+    private val cardBg = GradientDrawable().apply {
+        setColor(Color.argb(225, 24, 27, 34))
+        cornerRadius = 46f
+        setStroke(2, Color.argb(65, 255, 255, 255))
+    }
+
+    private val scanBadgeBtn = Button(context)
+    private val priorityButtons = mutableListOf<Button>()
+    private val styleButtons = mutableListOf<Button>()
+
     private val evalBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
     private val wdlWinBar = View(context)
     private val wdlDrawBar = View(context)
     private val wdlLossBar = View(context)
     private val wdlTextView = TextView(context)
+    private val telemetryView = TextView(context)
     private val sparklineView = EvalSparklineView(context)
     private val moveQualityView = TextView(context)
     private val summaryView = TextView(context)
-    private val openingView = TextView(context)
     private val candidatesView = TextView(context)
     private val opponentView = TextView(context)
     private val blunderView = TextView(context)
 
-    private val priorityButtons = mutableListOf<Button>()
-    private val eloButtons = mutableListOf<Button>()
-    private val styleButtons = mutableListOf<Button>()
-    private val extraPanel = LinearLayout(context)
-    private val bothSidesCheck = CheckBox(context)
-    private val lichessCheck = CheckBox(context)
-    private val scanToggleBtn = Button(context)
+    private val openingTitleView = TextView(context)
+    private val openingThemeView = TextView(context)
+    private val openingPredView = TextView(context)
+
+    private val eloValueView = TextView(context)
+    private val eloSeekBar = SeekBar(context)
+    private val maxNnueSwitch = Switch(context)
+    private val scanRateValueView = TextView(context)
+    private val scanRateSeekBar = SeekBar(context)
+    private val alphaValueView = TextView(context)
+    private val alphaSeekBar = SeekBar(context)
+    private val bottomSwitch = Switch(context)
+    private val bothSidesSwitch = Switch(context)
+    private val lichessSwitch = Switch(context)
 
     private var currentConfig = AnalysisConfig()
     private var activeTurnOverride: Side? = null
@@ -60,28 +83,26 @@ class AnalysisCardView(
 
     init {
         orientation = VERTICAL
-        setPadding(20, 14, 20, 14)
-        background = GradientDrawable().apply {
-            setColor(Color.argb(242, 15, 23, 42))
-            cornerRadius = 24f
-            setStroke(2, Color.parseColor("#334155"))
-        }
+        setPadding(24, 18, 24, 18)
+        background = cardBg
 
-        // Draggable mini-window header
-        val header = LinearLayout(context).apply {
+        // Top Bar (matches glassmorphic header: Icon + pill controls + collapse '>')
+        val topBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        titleView.apply {
-            text = "⠿ Chess Mini • SF17"
-            setTextColor(Color.parseColor("#22C55E"))
-            textSize = 12.5f
-            isSingleLine = true
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+
+        val logoView = TextView(context).apply {
+            text = "♞"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(14, 6, 14, 6)
+            background = pillBg(Color.argb(220, 15, 23, 42), 20f)
         }
         var dragLastX = 0f
         var dragLastY = 0f
-        titleView.setOnTouchListener { _, ev ->
+        logoView.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     dragLastX = ev.rawX
@@ -102,88 +123,131 @@ class AnalysisCardView(
             }
         }
 
-        val moreBtn = makeMiniBtn("⚙") {
-            extraPanel.visibility = if (extraPanel.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        scanBadgeBtn.apply {
+            text = "● Quét"
+            textSize = 11f
+            setTextColor(Color.parseColor("#86EFAC"))
+            background = pillBg(Color.argb(140, 255, 255, 255).let { Color.argb(45, 34, 197, 94) }, 32f)
+            setPadding(18, 8, 18, 8)
+            minHeight = 0
+            minimumHeight = 0
+            setOnClickListener { onToggleScan() }
         }
-        val flipBtn = makeMiniBtn("Xoay") { onFlipBottomSide() }
-        val calibBtn = makeMiniBtn("Khung") { onRecalibrate() }
-        val minBtn = makeMiniBtn("—") { onCollapse() }
+        val calibBtn = makeHeaderPill("Khung") { onRecalibrate() }
+        val flipBtn = makeHeaderPill("Xoay") { onFlipBottomSide() }
+        val collapseBtn = makeHeaderPill(">") { onCollapse() }
 
-        header.addView(titleView)
-        header.addView(flipBtn)
-        header.addView(calibBtn)
-        header.addView(moreBtn)
-        header.addView(minBtn)
-        addView(header)
+        val spacer = View(context).apply { layoutParams = LayoutParams(0, 1, 1f) }
+        topBar.addView(logoView)
+        topBar.addView(marginWrap(scanBadgeBtn, left = 10))
+        topBar.addView(spacer)
+        topBar.addView(marginWrap(calibBtn, left = 6))
+        topBar.addView(marginWrap(flipBtn, left = 6))
+        topBar.addView(marginWrap(collapseBtn, left = 6))
+        addView(topBar)
 
-        // Always-visible Priority Side selector ("Ưu tiên bên thắng")
-        addSectionLabel("Ưu tiên gợi ý thắng:")
-        val priorityRow = LinearLayout(context).apply { orientation = HORIZONTAL }
-        val priorityOptions = listOf(
-            "Bên dưới" to Pair(true, null as Side?),
+        // Segmented Tab Bar (Phân tích | Khai cuộc | Cài đặt)
+        val tabRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = 14
+                bottomMargin = 10
+            }
+        }
+        listOf(
+            "Phân tích" to Tab.ANALYSIS,
+            "Khai cuộc" to Tab.OPENING,
+            "Cài đặt" to Tab.SETTINGS
+        ).forEach { (label, tab) ->
+            val btn = Button(context).apply {
+                text = label
+                textSize = 11.5f
+                isAllCaps = false
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(10, 12, 10, 12)
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = 4
+                    marginEnd = 4
+                }
+                setOnClickListener { switchTab(tab) }
+            }
+            tabButtons.add(btn)
+            tabRow.addView(btn)
+        }
+        addView(tabRow)
+
+        // Scrollable Content Area
+        val scroll = ScrollView(context).apply {
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 660)
+        }
+        val contentRoot = LinearLayout(context).apply { orientation = VERTICAL }
+
+        buildAnalysisTab()
+        buildOpeningTab()
+        buildSettingsTab()
+
+        contentRoot.addView(analysisContainer)
+        contentRoot.addView(openingContainer)
+        contentRoot.addView(settingsContainer)
+        scroll.addView(contentRoot)
+        addView(scroll)
+
+        switchTab(Tab.ANALYSIS)
+    }
+
+    private fun buildAnalysisTab() {
+        analysisContainer.orientation = VERTICAL
+
+        // Priority side pills
+        val prioRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = 8
+            }
+        }
+        listOf(
+            "Bên dưới (Củ Sen)" to Pair(true, null as Side?),
             "Trắng" to Pair(false, Side.WHITE as Side?),
             "Đen" to Pair(false, Side.BLACK as Side?)
-        )
-        priorityOptions.forEachIndexed { idx, (label, pair) ->
-            val btn = makePillBtn(label) {
-                currentConfig = currentConfig.copy(prioritizeBottomSide = pair.first)
-                activeTurnOverride = pair.second
-                highlightAllControls()
-                onConfigChanged(currentConfig)
-                onTurnOverride(pair.second)
+        ).forEach { (label, pair) ->
+            val btn = Button(context).apply {
+                text = label
+                textSize = 10.5f
+                isAllCaps = false
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(6, 10, 6, 10)
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = 3
+                    marginEnd = 3
+                }
+                setOnClickListener {
+                    currentConfig = currentConfig.copy(prioritizeBottomSide = pair.first)
+                    activeTurnOverride = pair.second
+                    highlightControls()
+                    onConfigChanged(currentConfig)
+                    onTurnOverride(pair.second)
+                }
             }
             priorityButtons.add(btn)
-            priorityRow.addView(btn)
+            prioRow.addView(btn)
         }
-        addView(priorityRow)
-
-        // Always-visible Elo selector ("Chọn Elo")
-        addSectionLabel("Chọn mức Elo:")
-        val eloRow = LinearLayout(context).apply { orientation = HORIZONTAL }
-        val shortEloLabels = listOf("1350", "1800", "2200", "2700+", "Max")
-        EloPreset.entries.forEachIndexed { idx, preset ->
-            val btn = makePillBtn(shortEloLabels[idx]) {
-                currentConfig = currentConfig.copy(eloPreset = preset)
-                highlightAllControls()
-                onConfigChanged(currentConfig)
-            }
-            eloButtons.add(btn)
-            eloRow.addView(btn)
-        }
-        addView(eloRow)
-
-        // Always-visible Attack Style selector ("Phong cách")
-        val styleRow = LinearLayout(context).apply { orientation = HORIZONTAL }
-        AttackStyle.entries.forEach { style ->
-            val btn = makePillBtn(style.label) {
-                currentConfig = currentConfig.copy(attackStyle = style)
-                highlightAllControls()
-                onConfigChanged(currentConfig)
-            }
-            styleButtons.add(btn)
-            styleRow.addView(btn)
-        }
-        addView(styleRow)
-
-        // Collapsible extra options (Both sides, Lichess, Pause/Close)
-        buildExtraPanel()
-        addView(extraPanel)
+        analysisContainer.addView(prioRow)
 
         evalBar.apply {
             max = 100
             progress = 50
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 10).apply {
-                topMargin = 8
                 bottomMargin = 4
             }
         }
-        addView(evalBar)
+        analysisContainer.addView(evalBar)
 
-        // Stockfish 17 WDL 3-color bar (Win / Draw / Loss %)
         val wdlBarRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 10).apply {
-                bottomMargin = 2
+                bottomMargin = 4
             }
         }
         wdlWinBar.setBackgroundColor(Color.parseColor("#22C55E"))
@@ -192,155 +256,357 @@ class AnalysisCardView(
         wdlBarRow.addView(wdlWinBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 34f))
         wdlBarRow.addView(wdlDrawBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 33f))
         wdlBarRow.addView(wdlLossBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 33f))
-        addView(wdlBarRow)
+        analysisContainer.addView(wdlBarRow)
 
         val metaRow = LinearLayout(context).apply { orientation = HORIZONTAL }
         wdlTextView.apply {
             text = "Thắng --% • Hòa --% • Thua --%"
             setTextColor(Color.parseColor("#CBD5E1"))
-            textSize = 10f
+            textSize = 10.5f
             layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
         }
         telemetryView.apply {
             text = "SF17 NNUE"
             setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 10f
+            textSize = 10.5f
         }
         metaRow.addView(wdlTextView)
         metaRow.addView(telemetryView)
-        addView(metaRow)
+        analysisContainer.addView(metaRow)
 
-        sparklineView.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 48).apply {
-            topMargin = 4
-            bottomMargin = 4
+        sparklineView.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 52).apply {
+            topMargin = 6
+            bottomMargin = 6
         }
-        addView(sparklineView)
+        analysisContainer.addView(sparklineView)
 
-        val scroll = ScrollView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 300)
-        }
-        val body = LinearLayout(context).apply { orientation = VERTICAL }
-
-        listOf(moveQualityView, summaryView, candidatesView, openingView, opponentView, blunderView).forEach { tv ->
+        listOf(moveQualityView, summaryView, candidatesView, opponentView, blunderView).forEach { tv ->
             tv.setTextColor(Color.WHITE)
-            tv.textSize = 11.5f
-            tv.setPadding(0, 4, 0, 4)
-            body.addView(tv)
+            tv.textSize = 12f
+            tv.setPadding(0, 5, 0, 5)
+            analysisContainer.addView(tv)
         }
         moveQualityView.setTextColor(Color.parseColor("#F472B6"))
         summaryView.setTextColor(Color.parseColor("#E2E8F0"))
         candidatesView.setTextColor(Color.parseColor("#86EFAC"))
-        openingView.setTextColor(Color.parseColor("#38BDF8"))
         opponentView.setTextColor(Color.parseColor("#FDE68A"))
         blunderView.setTextColor(Color.parseColor("#FCA5A5"))
-
-        scroll.addView(body)
-        addView(scroll)
     }
 
-    private fun buildExtraPanel() {
-        extraPanel.apply {
-            orientation = VERTICAL
-            visibility = View.GONE
-            setPadding(12, 8, 12, 8)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E293B"))
-                cornerRadius = 14f
+    private fun buildOpeningTab() {
+        openingContainer.orientation = VERTICAL
+        openingTitleView.apply {
+            text = "Chưa nhận diện được khai cuộc trong sách."
+            setTextColor(Color.parseColor("#38BDF8"))
+            textSize = 14f
+            setPadding(0, 6, 0, 4)
+        }
+        openingThemeView.apply {
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            setPadding(0, 2, 0, 8)
+        }
+        openingPredView.apply {
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setPadding(0, 4, 0, 6)
+        }
+        openingContainer.addView(openingTitleView)
+        openingContainer.addView(openingThemeView)
+        openingContainer.addView(openingPredView)
+    }
+
+    private fun buildSettingsTab() {
+        settingsContainer.orientation = VERTICAL
+
+        // Elo Slider (1320..3190) + Max NNUE switch
+        maxNnueSwitch.apply {
+            text = "Sức mạnh tối đa (Max NNUE ~3600)"
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            setOnCheckedChangeListener { _, checked ->
+                if (suppressCallbacks) return@setOnCheckedChangeListener
+                eloSeekBar.isEnabled = !checked
+                currentConfig = currentConfig.copy(
+                    customElo = if (checked) null else (1320 + eloSeekBar.progress * 50).coerceIn(1320, 3190)
+                )
+                updateSliderLabels()
+                onConfigChanged(currentConfig)
             }
         }
-        bothSidesCheck.apply {
+        settingsContainer.addView(maxNnueSwitch)
+
+        val eloHeader = LinearLayout(context).apply { orientation = HORIZONTAL }
+        eloHeader.addView(TextView(context).apply {
+            text = "Mức Elo mục tiêu"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        })
+        eloValueView.apply {
+            text = "2700 Elo"
+            setTextColor(Color.parseColor("#60A5FA"))
+            textSize = 12f
+        }
+        eloHeader.addView(eloValueView)
+        settingsContainer.addView(eloHeader)
+
+        eloSeekBar.apply {
+            max = 37 // 1320 + 37*50 = 3170
+            progress = 27 // ~2670
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
+                    if (!fromUser || suppressCallbacks) return
+                    val elo = (1320 + prog * 50).coerceIn(1320, 3190)
+                    currentConfig = currentConfig.copy(customElo = elo)
+                    updateSliderLabels()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    if (!suppressCallbacks) onConfigChanged(currentConfig)
+                }
+            })
+        }
+        settingsContainer.addView(eloSeekBar)
+
+        // Attack Style pills
+        settingsContainer.addView(TextView(context).apply {
+            text = "Phong cách đánh"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            setPadding(0, 10, 0, 4)
+        })
+        val styleRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        AttackStyle.entries.forEach { style ->
+            val btn = Button(context).apply {
+                text = style.label
+                textSize = 11f
+                isAllCaps = false
+                minHeight = 0
+                minimumHeight = 0
+                setPadding(6, 10, 6, 10)
+                layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = 3
+                    marginEnd = 3
+                }
+                setOnClickListener {
+                    currentConfig = currentConfig.copy(attackStyle = style)
+                    highlightControls()
+                    onConfigChanged(currentConfig)
+                }
+            }
+            styleButtons.add(btn)
+            styleRow.addView(btn)
+        }
+        settingsContainer.addView(styleRow)
+
+        // Scan interval slider (0.4s..2.0s)
+        val scanHeader = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            setPadding(0, 10, 0, 0)
+        }
+        scanHeader.addView(TextView(context).apply {
+            text = "Tốc độ quét màn hình"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        })
+        scanRateValueView.apply {
+            text = "0.80 s"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+        }
+        scanHeader.addView(scanRateValueView)
+        settingsContainer.addView(scanHeader)
+
+        scanRateSeekBar.apply {
+            max = 16 // 400 + prog * 100ms
+            progress = 4
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
+                    if (!fromUser || suppressCallbacks) return
+                    currentConfig = currentConfig.copy(scanIntervalMs = 400L + prog * 100L)
+                    updateSliderLabels()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    if (!suppressCallbacks) onConfigChanged(currentConfig)
+                }
+            })
+        }
+        settingsContainer.addView(scanRateSeekBar)
+
+        // Glass opacity slider (140..245)
+        val alphaHeader = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            setPadding(0, 8, 0, 0)
+        }
+        alphaHeader.addView(TextView(context).apply {
+            text = "Độ mờ cửa sổ kính"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 12f
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        })
+        alphaValueView.apply {
+            text = "88%"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+        }
+        alphaHeader.addView(alphaValueView)
+        settingsContainer.addView(alphaHeader)
+
+        alphaSeekBar.apply {
+            max = 105 // 140..245
+            progress = 85
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
+                    if (!fromUser || suppressCallbacks) return
+                    val alpha = (140 + prog).coerceIn(140, 245)
+                    currentConfig = currentConfig.copy(panelAlpha = alpha)
+                    cardBg.setColor(Color.argb(alpha, 24, 27, 34))
+                    invalidate()
+                    updateSliderLabels()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {
+                    if (!suppressCallbacks) onConfigChanged(currentConfig)
+                }
+            })
+        }
+        settingsContainer.addView(alphaSeekBar)
+
+        // Switches
+        bottomSwitch.apply {
+            text = "Ưu tiên bên dưới (Củ Sen)"
+            setTextColor(Color.WHITE)
+            textSize = 12f
+            setOnCheckedChangeListener { _, checked ->
+                if (suppressCallbacks) return@setOnCheckedChangeListener
+                currentConfig = currentConfig.copy(prioritizeBottomSide = checked)
+                highlightControls()
+                onConfigChanged(currentConfig)
+            }
+        }
+        bothSidesSwitch.apply {
             text = "Phân tích cả 2 bên Trắng & Đen"
             setTextColor(Color.WHITE)
-            textSize = 11.5f
+            textSize = 12f
             setOnCheckedChangeListener { _, checked ->
                 if (suppressCallbacks) return@setOnCheckedChangeListener
                 currentConfig = currentConfig.copy(analyzeBothSides = checked)
                 onConfigChanged(currentConfig)
             }
         }
-        lichessCheck.apply {
-            text = "Lichess Masters % (Online)"
+        lichessSwitch.apply {
+            text = "Lichess Masters & Cloud Eval (Online)"
             setTextColor(Color.WHITE)
-            textSize = 11.5f
+            textSize = 12f
             setOnCheckedChangeListener { _, checked ->
                 if (suppressCallbacks) return@setOnCheckedChangeListener
                 currentConfig = currentConfig.copy(useLichessOnline = checked)
                 onConfigChanged(currentConfig)
             }
         }
-        extraPanel.addView(bothSidesCheck)
-        extraPanel.addView(lichessCheck)
+        settingsContainer.addView(bottomSwitch)
+        settingsContainer.addView(bothSidesSwitch)
+        settingsContainer.addView(lichessSwitch)
 
-        val actionRow = LinearLayout(context).apply { orientation = HORIZONTAL }
-        scanToggleBtn.apply {
-            text = "Tạm dừng"
-            textSize = 11f
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
-            setOnClickListener { onToggleScan() }
-        }
         val closeBtn = Button(context).apply {
-            text = "Tắt app nổi"
-            textSize = 11f
+            text = "Tắt ứng dụng nổi"
+            textSize = 12f
+            isAllCaps = false
             setTextColor(Color.parseColor("#FCA5A5"))
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            background = pillBg(Color.argb(60, 239, 68, 68), 24f)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = 10
+            }
             setOnClickListener { onClose() }
         }
-        actionRow.addView(scanToggleBtn)
-        actionRow.addView(closeBtn)
-        extraPanel.addView(actionRow)
+        settingsContainer.addView(closeBtn)
     }
 
-    private fun addSectionLabel(text: String) {
-        addView(TextView(context).apply {
-            this.text = text
-            setTextColor(Color.parseColor("#94A3B8"))
-            textSize = 10.5f
-            setPadding(0, 4, 0, 2)
-        })
-    }
+    private fun switchTab(tab: Tab) {
+        activeTab = tab
+        analysisContainer.visibility = if (tab == Tab.ANALYSIS) View.VISIBLE else View.GONE
+        openingContainer.visibility = if (tab == Tab.OPENING) View.VISIBLE else View.GONE
+        settingsContainer.visibility = if (tab == Tab.SETTINGS) View.VISIBLE else View.GONE
 
-    private fun makeMiniBtn(label: String, onClick: () -> Unit): Button =
-        Button(context).apply {
-            text = label
-            textSize = 10.5f
-            minWidth = 0
-            minimumWidth = 0
-            setPadding(14, 4, 14, 4)
-            setOnClickListener { onClick() }
+        tabButtons.forEachIndexed { idx, btn ->
+            val isSelected = idx == tab.ordinal
+            btn.background = pillBg(
+                if (isSelected) Color.parseColor("#2563EB") else Color.argb(45, 255, 255, 255),
+                24f
+            )
+            btn.setTextColor(Color.WHITE)
         }
+    }
 
-    private fun makePillBtn(label: String, onClick: () -> Unit): Button =
+    private fun makeHeaderPill(label: String, onClick: () -> Unit): Button =
         Button(context).apply {
             text = label
-            textSize = 10f
+            textSize = 11f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = pillBg(Color.argb(45, 255, 255, 255), 32f)
             minWidth = 0
             minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
-            setPadding(6, 10, 6, 10)
-            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(18, 8, 18, 8)
             setOnClickListener { onClick() }
+        }
+
+    private fun marginWrap(view: View, left: Int = 0): View {
+        view.layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            marginStart = left
+        }
+        return view
+    }
+
+    private fun pillBg(color: Int, radius: Float): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radius
         }
 
     fun setInitialConfig(config: AnalysisConfig, isScanning: Boolean) {
         post {
             suppressCallbacks = true
             currentConfig = config
-            bothSidesCheck.isChecked = config.analyzeBothSides
-            lichessCheck.isChecked = config.useLichessOnline
-            scanToggleBtn.text = if (isScanning) "Tạm dừng" else "Tiếp tục"
-            highlightAllControls()
+            val isMax = config.customElo == null
+            maxNnueSwitch.isChecked = isMax
+            eloSeekBar.isEnabled = !isMax
+            config.customElo?.let { elo ->
+                eloSeekBar.progress = ((elo - 1320) / 50).coerceIn(0, 37)
+            }
+            scanRateSeekBar.progress = ((config.scanIntervalMs - 400L) / 100L).toInt().coerceIn(0, 16)
+            alphaSeekBar.progress = (config.panelAlpha - 140).coerceIn(0, 105)
+            cardBg.setColor(Color.argb(config.panelAlpha, 24, 27, 34))
+            bottomSwitch.isChecked = config.prioritizeBottomSide
+            bothSidesSwitch.isChecked = config.analyzeBothSides
+            lichessSwitch.isChecked = config.useLichessOnline
+            updateScanButton(isScanning)
+            updateSliderLabels()
+            highlightControls()
             suppressCallbacks = false
         }
     }
 
     fun updateScanButton(isScanning: Boolean) {
         post {
-            scanToggleBtn.text = if (isScanning) "Tạm dừng" else "Tiếp tục"
+            scanBadgeBtn.text = if (isScanning) "● Quét" else "❚❚ Dừng"
+            scanBadgeBtn.setTextColor(Color.parseColor(if (isScanning) "#86EFAC" else "#FDE68A"))
         }
     }
 
-    private fun highlightAllControls() {
+    private fun updateSliderLabels() {
+        val elo = currentConfig.customElo
+        eloValueView.text = if (elo == null) "Max NNUE" else "$elo Elo"
+        scanRateValueView.text = String.format("%.2f s", currentConfig.scanIntervalMs / 1000.0)
+        alphaValueView.text = "${(currentConfig.panelAlpha * 100 / 255)}%"
+    }
+
+    private fun highlightControls() {
         val prioIdx = when {
             currentConfig.prioritizeBottomSide -> 0
             activeTurnOverride == Side.WHITE -> 1
@@ -348,24 +614,27 @@ class AnalysisCardView(
             else -> 0
         }
         priorityButtons.forEachIndexed { idx, btn ->
-            btn.setTextColor(if (idx == prioIdx) Color.parseColor("#22C55E") else Color.WHITE)
-        }
-        val eloIdx = EloPreset.entries.indexOf(currentConfig.eloPreset)
-        eloButtons.forEachIndexed { idx, btn ->
-            btn.setTextColor(if (idx == eloIdx) Color.parseColor("#22C55E") else Color.WHITE)
+            val selected = idx == prioIdx
+            btn.background = pillBg(
+                if (selected) Color.argb(110, 34, 197, 94) else Color.argb(35, 255, 255, 255),
+                20f
+            )
+            btn.setTextColor(Color.WHITE)
         }
         val styleIdx = AttackStyle.entries.indexOf(currentConfig.attackStyle)
         styleButtons.forEachIndexed { idx, btn ->
-            btn.setTextColor(if (idx == styleIdx) Color.parseColor("#38BDF8") else Color.WHITE)
+            val selected = idx == styleIdx
+            btn.background = pillBg(
+                if (selected) Color.parseColor("#2563EB") else Color.argb(35, 255, 255, 255),
+                20f
+            )
+            btn.setTextColor(Color.WHITE)
         }
     }
 
     fun render(state: LiveAnalysisState) {
         post {
             val primary = state.primaryAnalysis
-            val bottomTag = if (state.boardState?.bottomSide == Side.BLACK) "Đen dưới" else "Trắng dưới"
-            titleView.text = "⠿ Mini • $bottomTag"
-
             if (primary != null) {
                 val clamped = primary.evalCp.coerceIn(-800, 800)
                 evalBar.progress = ((clamped + 800) * 100 / 1600)
@@ -379,14 +648,14 @@ class AnalysisCardView(
                 }
 
                 val npsStr = if (primary.nps >= 1000) "${primary.nps / 1000}k nps" else "${primary.nps} nps"
-                val cloudTag = if (state.cloudEvalCp != null) " • ☁️ Cloud" else ""
+                val cloudTag = if (state.cloudEvalCp != null) " • ☁️" else ""
                 telemetryView.text = "d${primary.depth} • $npsStr$cloudTag"
 
                 moveQualityView.text = state.lastMoveQuality?.let { q ->
                     "Nước vừa đi: ${q.symbol} ${q.labelVi}"
                 } ?: ""
 
-                summaryView.text = "Thế trận: ${primary.summaryVi}"
+                summaryView.text = primary.summaryVi
 
                 val lines = primary.candidates.take(3).mapIndexed { i, c ->
                     val scoreStr = c.mateIn?.let { "#$it" } ?: String.format("%+.2f", c.scoreCp / 100.0)
@@ -406,18 +675,27 @@ class AnalysisCardView(
                 sparklineView.setHistory(state.winPctHistory)
             }
 
-            openingView.text = state.openingEntry?.let { op ->
-                val preds = op.nextMoves.take(2).joinToString("\n") { p ->
-                    "• ${p.san} (${p.weightPct}%) → ${p.targetOpeningVi}"
-                }
-                "Khai cuộc: ${op.nameVi} [${op.eco}]" +
-                    if (preds.isNotEmpty()) "\nĐối thủ có thể đi:\n$preds" else ""
-            } ?: ""
-
             opponentView.text = state.opponentAnalysis?.candidates?.firstOrNull()?.let { opp ->
                 val scoreStr = opp.mateIn?.let { "#$it" } ?: String.format("%+.2f", opp.scoreCp / 100.0)
                 "Đối thủ mạnh nhất: ${opp.uci} (${opp.probabilityPct}%) [$scoreStr]"
             } ?: ""
+
+            val op = state.openingEntry
+            if (op != null) {
+                openingTitleView.text = "${op.nameVi} [${op.eco}]"
+                openingThemeView.text = op.themeVi
+                openingPredView.text = if (op.nextMoves.isNotEmpty()) {
+                    "Đối thủ có thể đi tiếp:\n" + op.nextMoves.joinToString("\n\n") { p ->
+                        "• ${p.san} (${p.weightPct}%) → ${p.targetOpeningVi}\n  ${p.ideaVi}"
+                    }
+                } else {
+                    "Đã vào tuyến chính, xem phân tích biến ở tab Phân tích."
+                }
+            } else {
+                openingTitleView.text = "Ngoài sách khai cuộc cơ bản"
+                openingThemeView.text = "Thế trận đang ở trung cuộc hoặc tàn cuộc."
+                openingPredView.text = ""
+            }
         }
     }
 }

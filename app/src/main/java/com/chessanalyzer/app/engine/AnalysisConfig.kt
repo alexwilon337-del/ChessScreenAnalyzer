@@ -16,10 +16,25 @@ enum class AttackStyle(val label: String) {
 
 data class AnalysisConfig(
     val eloPreset: EloPreset = EloPreset.ELO_2700,
+    val customElo: Int? = 2700,
     val attackStyle: AttackStyle = AttackStyle.BALANCED,
     val prioritizeBottomSide: Boolean = true,
     val analyzeBothSides: Boolean = true,
     val useLichessOnline: Boolean = true,
+    val scanIntervalMs: Long = 800L,
+    val panelAlpha: Int = 225,
     val multiPvTimeMs: Int = 350,
     val trapSearchTimeMs: Int = 150
-)
+) {
+    fun effectiveUciElo(): Int? = customElo
+
+    fun effectiveTemperature(): Double {
+        val elo = customElo ?: return 55.0
+        return when {
+            elo <= 1500 -> 160.0
+            elo <= 1900 -> 120.0
+            elo <= 2300 -> 85.0
+            else -> 65.0
+        }
+    }
+}

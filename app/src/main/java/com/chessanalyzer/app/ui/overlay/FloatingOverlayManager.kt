@@ -65,7 +65,6 @@ class FloatingOverlayManager(
 
     fun setScanningBadge(scanning: Boolean) {
         mainHandler.post {
-            bubbleView?.text = if (scanning) "♟️ ON" else "♟️ PAUSE"
             cardView?.updateScanButton(scanning)
         }
     }
@@ -136,17 +135,19 @@ class FloatingOverlayManager(
     }
 
     private fun createBubble() {
-        val bubble = TextView(context).apply {
-            text = "♟️ ON"
+        // Edge-docked '<' tab on the right edge (matches screenshot)
+        val tab = TextView(context).apply {
+            text = "‹"
             setTextColor(Color.WHITE)
-            textSize = 12f
+            textSize = 22f
             gravity = Gravity.CENTER
-            setPadding(24, 18, 24, 18)
+            setPadding(18, 22, 14, 22)
             background = GradientDrawable().apply {
-                setColor(Color.argb(235, 22, 163, 74))
-                cornerRadius = 60f
-                setStroke(3, Color.WHITE)
+                setColor(Color.argb(215, 24, 27, 34))
+                cornerRadii = floatArrayOf(28f, 28f, 0f, 0f, 0f, 0f, 28f, 28f)
+                setStroke(2, Color.argb(80, 255, 255, 255))
             }
+            visibility = if (isExpanded) View.GONE else View.VISIBLE
         }
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -155,46 +156,37 @@ class FloatingOverlayManager(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = 24
-            y = 180
+            gravity = Gravity.TOP or Gravity.END
+            x = 0
+            y = (context.resources.displayMetrics.heightPixels * 0.42).toInt()
         }
 
-        var downX = 0f
         var downY = 0f
-        var startX = 0
         var startY = 0
-        bubble.setOnTouchListener { _, ev ->
+        tab.setOnTouchListener { _, ev ->
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    downX = ev.rawX
                     downY = ev.rawY
-                    startX = params.x
                     startY = params.y
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (ev.rawX - downX).toInt()
-                    params.y = startY + (ev.rawY - downY).toInt()
-                    wm.updateViewLayout(bubble, params)
+                    params.y = (startY + (ev.rawY - downY).toInt()).coerceIn(60, context.resources.displayMetrics.heightPixels - 180)
+                    wm.updateViewLayout(tab, params)
                     true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (abs(ev.rawX - downX) < 12 && abs(ev.rawY - downY) < 12) {
-                        toggleCard()
+                    if (abs(ev.rawY - downY) < 12) {
+                        toggleCard(forceExpand = true)
                     }
                     true
                 }
                 else -> false
             }
         }
-        bubble.setOnLongClickListener {
-            onToggleScan()
-            true
-        }
 
-        wm.addView(bubble, params)
-        bubbleView = bubble
+        wm.addView(tab, params)
+        bubbleView = tab
         bubbleParams = params
     }
 
@@ -240,8 +232,13 @@ class FloatingOverlayManager(
         cardParams = params
     }
 
-    private fun toggleCard(forceCollapse: Boolean = false) {
-        isExpanded = if (forceCollapse) false else !isExpanded
+    private fun toggleCard(forceCollapse: Boolean = false, forceExpand: Boolean = false) {
+        isExpanded = when {
+            forceCollapse -> false
+            forceExpand -> true
+            else -> !isExpanded
+        }
         cardView?.visibility = if (isExpanded) View.VISIBLE else View.GONE
+        bubbleView?.visibility = if (isExpanded) View.GONE else View.VISIBLE
     }
 }
