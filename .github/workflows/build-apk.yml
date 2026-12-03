@@ -10,6 +10,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
       - name: Checkout repository
@@ -27,9 +29,9 @@ jobs:
       - name: Download Stockfish 17 ARM64 binary
         run: |
           mkdir -p app/src/main/jniLibs/arm64-v8a
-          curl -L -o stockfish.tar "https://github.com/official-stockfish/Stockfish/releases/download/sf_17/stockfish-android-armv8.tar"
+          curl -fsSL -o stockfish.tar "https://github.com/official-stockfish/Stockfish/releases/download/sf_17/stockfish-android-armv8.tar"
           tar -xf stockfish.tar
-          SF_BIN=$(find stockfish -type f -name "stockfish-android-armv8*" | head -n 1)
+          SF_BIN=$(find . -type f -name "stockfish-android-armv8*" ! -name "*.tar" | head -n 1)
           if [ -z "$SF_BIN" ]; then
             echo "Stockfish binary not found in archive"
             exit 1
@@ -49,3 +51,14 @@ jobs:
         with:
           name: ChessScreenAnalyzer-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK to GitHub Release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.0.0.apk
+          gh release create v1.0.0 ChessScreenAnalyzer-v1.0.0.apk \
+            --title "ChessScreenAnalyzer v1.0.0" \
+            --notes "Android floating chess analyzer with Stockfish 17 NNUE, Elo/style presets, and ECO opening predictions." \
+            --clobber || gh release upload v1.0.0 ChessScreenAnalyzer-v1.0.0.apk --clobber
