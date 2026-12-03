@@ -256,7 +256,26 @@ class FloatingOverlayManager(
             forceExpand -> true
             else -> !isExpanded
         }
-        cardView?.visibility = if (isExpanded) View.VISIBLE else View.GONE
-        bubbleView?.visibility = if (isExpanded) View.GONE else View.VISIBLE
+        val card = cardView
+        val tab = bubbleView
+        if (isExpanded) {
+            tab?.visibility = View.GONE
+            if (card != null) {
+                card.translationX = card.width.takeIf { it > 0 }?.toFloat() ?: 600f
+                card.visibility = View.VISIBLE
+                card.animate().translationX(0f).setDuration(200).start()
+            }
+        } else {
+            if (card != null) {
+                val targetX = card.width.takeIf { it > 0 }?.toFloat() ?: 600f
+                card.animate().translationX(targetX).setDuration(180).withEndAction {
+                    card.visibility = View.GONE
+                    card.translationX = 0f
+                    tab?.visibility = View.VISIBLE
+                }.start()
+            } else {
+                tab?.visibility = View.VISIBLE
+            }
+        }
     }
 }

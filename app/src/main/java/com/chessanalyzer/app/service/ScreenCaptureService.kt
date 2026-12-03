@@ -154,11 +154,32 @@ class ScreenCaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        val notif = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, -1) ?: -1
+        val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
         } else {
-            startForeground(NOTIF_ID, notif)
+            @Suppress("DEPRECATION")
+            intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+        }
+
+        val notif = buildNotification()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val fgsType = if (resultCode != -1 && data != null) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                } else {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                }
+                startForeground(NOTIF_ID, notif, fgsType)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(NOTIF_ID, notif)
+            }
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(this, "Lỗi Foreground Service: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         val eloIdx = intent?.getIntExtra(EXTRA_ELO_INDEX, 3) ?: 3
@@ -173,30 +194,31 @@ class ScreenCaptureService : Service() {
             useLichessOnline = intent?.getBooleanExtra(EXTRA_LICHESS_ONLINE, true) ?: true
         )
 
-        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, -1) ?: -1
-        val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
-        } else {
-            @Suppress("DEPRECATION")
-            intent?.getParcelableExtra(EXTRA_RESULT_DATA)
-        }
+        val allOpenings = openingBook.allEntries()
+        overlayManager.show()
+        overlayManager.setInitialConfig(config, autoScanEnabled, allOpenings)
+
         if (resultCode != -1 && data != null) {
-            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            mediaProjection = mgr.getMediaProjection(resultCode, data)
-            mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
-            setupVirtualDisplay()
-            overlayManager.show()
-            overlayManager.setInitialConfig(config, autoScanEnabled, openingBook.allEntries())
-            overlayManager.updateState(
-                LiveAnalysisState(
-                    isScanning = autoScanEnabled,
-                    statusText = "Đang chờ bàn cờ... Bấm 'Khung' để căn đúng 64 ô hoặc bấm ⟳ để quét ngay."
-                ),
-                boardRect
-            )
-            startScanLoop()
-        } else {
-            stopSelf()
+            try {
+                val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                mediaProjection = mgr.getMediaProjection(resultCode, data)
+                mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
+                setupVirtualDisplay()
+                startScanLoop()
+            } catch (e: Exception) {
+                overlayManager.updateState(
+                    LiveAnalysisState(
+                        isScanning = false,
+                        statusText = "Lỗi chụp màn hình: ${e.message}. Bạn vẫn có thể chọn khai cuộc ở tab Khai cuộc."
+                    ),
+                    boardRect
+                )
+            }
+        }
+
+        // Immediately analyze starting position so user sees real Stockfish 17 suggestions right away
+        allOpenings.firstOrNull()?.let { startEntry ->
+            analyzeSelectedOpening(startEntry)
         }
 
         return START_NOT_STICKY

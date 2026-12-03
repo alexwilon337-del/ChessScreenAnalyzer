@@ -67,7 +67,6 @@ class MainActivity : AppCompatActivity() {
             }
             ContextCompat.startForegroundService(this, intent)
             Toast.makeText(this, "Đã bật cửa sổ nổi ChessScreenAnalyzer!", Toast.LENGTH_SHORT).show()
-            moveTaskToBack(true)
         } else {
             Toast.makeText(this, "Cần cấp quyền chụp màn hình để quét bàn cờ", Toast.LENGTH_SHORT).show()
         }
