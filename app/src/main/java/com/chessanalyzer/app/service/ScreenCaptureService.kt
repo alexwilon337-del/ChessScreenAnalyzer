@@ -1,0 +1,305 @@
+package com.chessanalyzer.app.service
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import com.chessanalyzer.app.chess.BoardState
+import com.chessanalyzer.app.chess.FenBuilder
+import com.chessanalyzer.app.chess.Piece
+import com.chessanalyzer.app.chess.Side
+import com.chessanalyzer.app.engine.AnalysisConfig
+import com.chessanalyzer.app.engine.PositionAnalysis
+import com.chessanalyzer.app.engine.StockfishEngine
+import com.chessanalyzer.app.opening.LichessApiClient
+import com.chessanalyzer.app.opening.OpeningBook
+import com.chessanalyzer.app.opening.OpeningEntry
+import com.chessanalyzer.app.ui.overlay.FloatingOverlayManager
+import com.chessanalyzer.app.vision.BoardRecognizer
+import com.chessanalyzer.app.vision.FrameDiffDetector
+import com.chessanalyzer.app.vision.TemplateBoardRecognizer
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+data class LiveAnalysisState(
+    val boardState: BoardState? = null,
+    val primaryAnalysis: PositionAnalysis? = null,
+    val opponentAnalysis: PositionAnalysis? = null,
+    val openingEntry: OpeningEntry? = null,
+    val isScanning: Boolean = false,
+    val statusText: String = "Sẵn sàng quét"
+)
+
+class ScreenCaptureService : Service() {
+
+    companion object {
+        const val ACTION_START = "com.chessanalyzer.app.START"
+        const val ACTION_STOP = "com.chessanalyzer.app.STOP"
+        const val EXTRA_RESULT_CODE = "result_code"
+        const val EXTRA_RESULT_DATA = "result_data"
+        private const val CHANNEL_ID = "chess_analyzer_channel"
+        private const val NOTIF_ID = 1001
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var mediaProjection: MediaProjection? = null
+    private var virtualDisplay: VirtualDisplay? = null
+    private var imageReader: ImageReader? = null
+    private var scanJob: Job? = null
+
+    private lateinit var overlayManager: FloatingOverlayManager
+    private lateinit var engine: StockfishEngine
+    private lateinit var openingBook: OpeningBook
+    private val recognizer: BoardRecognizer = TemplateBoardRecognizer()
+    private val diffDetector = FrameDiffDetector()
+
+    var config = AnalysisConfig()
+    var boardRect: Rect = Rect(60, 400, 1020, 1360)
+    var autoScanEnabled: Boolean = true
+    var bottomSideOverride: Side? = null
+    var turnOverride: Side? = null
+
+    private var prevBoard: BoardState? = null
+    private var lastTurn: Side = Side.WHITE
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+        val stockfishPath = "${applicationInfo.nativeLibraryDir}/libstockfish.so"
+        engine = StockfishEngine(stockfishPath)
+        openingBook = OpeningBook(assets.open("eco_openings.json"))
+        overlayManager = FloatingOverlayManager(
+            context = this,
+            onToggleScan = { toggleAutoScan() },
+            onRecalibrate = { overlayManager.showCalibrationFrame(boardRect) { newRect ->
+                boardRect = newRect
+                diffDetector.reset()
+                triggerSingleScan()
+            }},
+            onTurnOverride = { side ->
+                turnOverride = side
+                triggerSingleScan()
+            },
+            onCorrectSquare = { idx, piece ->
+                applySquareCorrection(idx, piece)
+            },
+            onClose = { stopSelf() }
+        )
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val notif = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
+
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, -1) ?: -1
+        @Suppress("DEPRECATION")
+        val data: Intent? = intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+        if (resultCode != -1 && data != null) {
+            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjection = mgr.getMediaProjection(resultCode, data)
+            setupVirtualDisplay()
+            overlayManager.show()
+            startScanLoop()
+        }
+
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        scanJob?.cancel()
+        scope.cancel()
+        overlayManager.hide()
+        engine.close()
+        virtualDisplay?.release()
+        imageReader?.close()
+        mediaProjection?.stop()
+        super.onDestroy()
+    }
+
+    private fun setupVirtualDisplay() {
+        val metrics = resources.displayMetrics
+        val w = metrics.widthPixels
+        val h = metrics.heightPixels
+        val dpi = metrics.densityDpi
+        imageReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
+        virtualDisplay = mediaProjection?.createVirtualDisplay(
+            "ChessCapture",
+            w, h, dpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            imageReader!!.surface,
+            null, null
+        )
+    }
+
+    private fun startScanLoop() {
+        scanJob?.cancel()
+        scanJob = scope.launch {
+            while (isActive) {
+                if (autoScanEnabled) {
+                    val bmp = captureBoardBitmap()
+                    if (bmp != null) {
+                        val gray64 = downsampleGray64(bmp)
+                        if (diffDetector.shouldTriggerScan(gray64)) {
+                            analyzeBitmap(bmp)
+                        }
+                        bmp.recycle()
+                    }
+                }
+                delay(800)
+            }
+        }
+    }
+
+    private fun triggerSingleScan() {
+        scope.launch {
+            val bmp = captureBoardBitmap() ?: return@launch
+            analyzeBitmap(bmp)
+            bmp.recycle()
+        }
+    }
+
+    private suspend fun analyzeBitmap(bmp: Bitmap) {
+        val board = recognizer.recognize(bmp, bottomSideOverride)
+        val turn = turnOverride ?: FenBuilder.inferTurn(prevBoard, board, lastTurn)
+        prevBoard = board
+        lastTurn = turn
+
+        runAnalysisForBoard(board, turn)
+    }
+
+    private fun applySquareCorrection(idx: Int, piece: Piece?) {
+        val curr = prevBoard ?: return
+        val updated = curr.copyWith(idx, piece)
+        prevBoard = updated
+        scope.launch { runAnalysisForBoard(updated, turnOverride ?: lastTurn) }
+    }
+
+    private suspend fun runAnalysisForBoard(board: BoardState, turn: Side) {
+        val primaryTurn = if (config.prioritizeBottomSide) board.bottomSide else turn
+        val primaryFen = FenBuilder.toFen(board, primaryTurn)
+
+        var opening = openingBook.lookup(primaryFen)
+        if (opening != null && config.useLichessOnline && opening.nextMoves.isEmpty()) {
+            val masters = LichessApiClient.fetchMastersOpening(primaryFen)
+            if (masters.isNotEmpty()) {
+                opening = opening.copy(nextMoves = masters)
+            }
+        }
+
+        val primaryAnalysis = engine.analyze(primaryFen, config, board.bottomSide)
+        val opponentAnalysis = if (config.analyzeBothSides) {
+            val oppFen = FenBuilder.toFen(board, primaryTurn.opposite())
+            engine.analyze(oppFen, config, board.bottomSide)
+        } else null
+
+        overlayManager.updateState(
+            LiveAnalysisState(
+                boardState = board,
+                primaryAnalysis = primaryAnalysis,
+                opponentAnalysis = opponentAnalysis,
+                openingEntry = opening,
+                isScanning = autoScanEnabled,
+                statusText = if (autoScanEnabled) "Đang quét liên tục" else "Tạm dừng"
+            ),
+            boardRect
+        )
+    }
+
+    private fun toggleAutoScan() {
+        autoScanEnabled = !autoScanEnabled
+        if (autoScanEnabled) diffDetector.reset()
+        overlayManager.setScanningBadge(autoScanEnabled)
+    }
+
+    private fun captureBoardBitmap(): Bitmap? {
+        val img = imageReader?.acquireLatestImage() ?: return null
+        return try {
+            val plane = img.planes[0]
+            val buffer = plane.buffer
+            val pixelStride = plane.pixelStride
+            val rowStride = plane.rowStride
+            val rowPadding = rowStride - pixelStride * img.width
+            val fullBmp = Bitmap.createBitmap(
+                img.width + rowPadding / pixelStride,
+                img.height,
+                Bitmap.Config.ARGB_8888
+            )
+            fullBmp.copyPixelsFromBuffer(buffer)
+            val safeRect = Rect(
+                boardRect.left.coerceIn(0, fullBmp.width - 1),
+                boardRect.top.coerceIn(0, fullBmp.height - 1),
+                boardRect.right.coerceIn(1, fullBmp.width),
+                boardRect.bottom.coerceIn(1, fullBmp.height)
+            )
+            val cropped = Bitmap.createBitmap(
+                fullBmp,
+                safeRect.left,
+                safeRect.top,
+                (safeRect.width()).coerceAtLeast(8),
+                (safeRect.height()).coerceAtLeast(8)
+            )
+            fullBmp.recycle()
+            cropped
+        } finally {
+            img.close()
+        }
+    }
+
+    private fun downsampleGray64(bmp: Bitmap): IntArray {
+        val scaled = Bitmap.createScaledBitmap(bmp, 64, 64, false)
+        val out = IntArray(64 * 64)
+        for (y in 0 until 64) {
+            for (x in 0 until 64) {
+                val c = scaled.getPixel(x, y)
+                out[y * 64 + x] = (0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)).toInt()
+            }
+        }
+        scaled.recycle()
+        return out
+    }
+
+    private fun createNotificationChannel() {
+        val mgr = getSystemService(NotificationManager::class.java)
+        val channel = NotificationChannel(CHANNEL_ID, "Chess Screen Analyzer", NotificationManager.IMPORTANCE_LOW)
+        mgr.createNotificationChannel(channel)
+    }
+
+    private fun buildNotification(): Notification =
+        NotificationCompat.Builder(this, CHANNEL_ID)
+            .setContentTitle("ChessScreenAnalyzer đang chạy")
+            .setContentText("Quét thế trận cờ vua thời gian thực")
+            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setOngoing(true)
+            .build()
+}
