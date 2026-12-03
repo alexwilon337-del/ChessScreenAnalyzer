@@ -109,6 +109,28 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        findViewById<Button>(R.id.btnOpenMiniUiOnly).setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                val permIntent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                overlayPermissionLauncher.launch(permIntent)
+                Toast.makeText(this, "Hãy bật quyền Hiển thị trên ứng dụng khác", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val intent = Intent(this, ScreenCaptureService::class.java).apply {
+                action = ScreenCaptureService.ACTION_START
+                putExtra(ScreenCaptureService.EXTRA_ELO_INDEX, eloSpinner.selectedItemPosition)
+                putExtra(ScreenCaptureService.EXTRA_STYLE_INDEX, styleSpinner.selectedItemPosition)
+                putExtra(ScreenCaptureService.EXTRA_BOTTOM_PRIORITY, bottomPriorityCheck.isChecked)
+                putExtra(ScreenCaptureService.EXTRA_BOTH_SIDES, bothSidesCheck.isChecked)
+                putExtra(ScreenCaptureService.EXTRA_LICHESS_ONLINE, lichessOnlineCheck.isChecked)
+            }
+            ContextCompat.startForegroundService(this, intent)
+            Toast.makeText(this, "Đã mở Mini UI!", Toast.LENGTH_SHORT).show()
+        }
+
         findViewById<Button>(R.id.btnStopOverlay).setOnClickListener {
             startService(Intent(this, ScreenCaptureService::class.java).apply {
                 action = ScreenCaptureService.ACTION_STOP

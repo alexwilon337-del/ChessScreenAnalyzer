@@ -99,6 +99,15 @@
             android:textStyle="bold" />
 
         <Button
+            android:id="@+id/btnOpenMiniUiOnly"
+            android:layout_width="match_parent"
+            android:layout_height="48dp"
+            android:layout_marginTop="10dp"
+            android:backgroundTint="#2563EB"
+            android:text="Mở nhanh Mini UI (Xem khai cuộc)"
+            android:textColor="#FFFFFF" />
+
+        <Button
             android:id="@+id/btnStopOverlay"
             android:layout_width="match_parent"
             android:layout_height="48dp"

@@ -88,7 +88,20 @@ class ScreenCaptureService : Service() {
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
-            stopSelf()
+            virtualDisplay?.release()
+            virtualDisplay = null
+            imageReader?.close()
+            imageReader = null
+            mediaProjection = null
+            autoScanEnabled = false
+            overlayManager.setScanningBadge(false)
+            overlayManager.updateState(
+                LiveAnalysisState(
+                    isScanning = false,
+                    statusText = "Phiên chụp màn hình đã dừng. Mở app bấm 'Bật nút nổi & Quét màn hình' để quét tiếp."
+                ),
+                boardRect
+            )
         }
     }
 
@@ -248,9 +261,13 @@ class ScreenCaptureService : Service() {
 
     private fun setupVirtualDisplay() {
         val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
-        val bounds = wm.maximumWindowMetrics.bounds
-        val w = bounds.width()
-        val h = bounds.height()
+        val (w, h) = try {
+            val bounds = wm.maximumWindowMetrics.bounds
+            bounds.width() to bounds.height()
+        } catch (_: Exception) {
+            val m = resources.displayMetrics
+            m.widthPixels to m.heightPixels
+        }
         val dpi = resources.displayMetrics.densityDpi
         imageReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         virtualDisplay = mediaProjection?.createVirtualDisplay(
