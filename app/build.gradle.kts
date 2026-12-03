@@ -5,14 +5,14 @@ plugins {
 
 android {
     namespace = "com.chessanalyzer.app"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.chessanalyzer.app"
-        minSdk = 26
-        targetSdk = 34
-        versionCode = 3
-        versionName = "1.1.1"
+        minSdk = 30
+        targetSdk = 35
+        versionCode = 4
+        versionName = "1.2.0"
 
         ndk {
             abiFilters += "arm64-v8a"

@@ -137,6 +137,7 @@ class FloatingOverlayManager(
             gravity = Gravity.TOP or Gravity.START
             x = rect.left
             y = rect.top
+            alpha = 0.78f
         }
         wm.addView(view, params)
         arrowView = view
