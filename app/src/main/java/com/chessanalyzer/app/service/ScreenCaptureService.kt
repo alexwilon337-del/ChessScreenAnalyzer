@@ -34,6 +34,7 @@ import com.chessanalyzer.app.opening.LichessApiClient
 import com.chessanalyzer.app.opening.OpeningBook
 import com.chessanalyzer.app.opening.OpeningEntry
 import com.chessanalyzer.app.ui.overlay.FloatingOverlayManager
+import com.chessanalyzer.app.vision.BoardAutoDetector
 import com.chessanalyzer.app.vision.BoardRecognizer
 import com.chessanalyzer.app.vision.FrameDiffDetector
 import com.chessanalyzer.app.vision.TemplateBoardRecognizer
@@ -98,10 +99,11 @@ class ScreenCaptureService : Service() {
     private val diffDetector = FrameDiffDetector()
 
     var config = AnalysisConfig()
-    var boardRect: Rect = Rect(60, 400, 1020, 1360)
+    var boardRect: Rect = Rect(0, 420, 1080, 1500)
     var autoScanEnabled: Boolean = true
     var bottomSideOverride: Side? = null
     var turnOverride: Side? = null
+    private var manualCalibrated: Boolean = false
 
     private var prevBoard: BoardState? = null
     private var lastTurn: Side = Side.WHITE
@@ -121,6 +123,7 @@ class ScreenCaptureService : Service() {
             onManualScan = { triggerSingleScan() },
             onRecalibrate = { overlayManager.showCalibrationFrame(boardRect) { newRect ->
                 boardRect = newRect
+                manualCalibrated = true
                 bottomSideOverride = null
                 diffDetector.reset()
                 triggerSingleScan()
@@ -450,6 +453,11 @@ class ScreenCaptureService : Service() {
                 Bitmap.Config.ARGB_8888
             )
             fullBmp.copyPixelsFromBuffer(buffer)
+            if (!manualCalibrated) {
+                BoardAutoDetector.detectBoardRect(fullBmp)?.let { detected ->
+                    boardRect = detected
+                }
+            }
             val maxW = fullBmp.width
             val maxH = fullBmp.height
             val safeLeft = boardRect.left.coerceIn(0, (maxW - 8).coerceAtLeast(0))

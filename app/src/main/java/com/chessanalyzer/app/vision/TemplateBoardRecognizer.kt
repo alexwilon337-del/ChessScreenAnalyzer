@@ -33,8 +33,41 @@ class TemplateBoardRecognizer : BoardRecognizer {
             }
         }
 
+        ensureOneKingPerSide(squares)
         val bottomSide = bottomSideHint ?: FenBuilder.detectBottomSide(squares)
         return BoardState(squares, bottomSide)
+    }
+
+    private fun ensureOneKingPerSide(squares: Array<Piece?>) {
+        for (side in listOf(Side.WHITE, Side.BLACK)) {
+            val kingIndices = squares.indices.filter { squares[it]?.side == side && squares[it]?.type == PieceType.KING }
+            if (kingIndices.isEmpty()) {
+                // Promote the most likely King candidate (Queen/Rook/Bishop on back rank or anywhere)
+                val backRows = if (side == Side.WHITE) listOf(7, 0, 6, 1) else listOf(0, 7, 1, 6)
+                val candidate = squares.indices
+                    .filter { squares[it]?.side == side && squares[it]?.type != PieceType.PAWN }
+                    .sortedBy { idx ->
+                        val r = idx / 8
+                        val rankPriority = backRows.indexOf(r).let { if (it >= 0) it else 10 }
+                        val typePriority = when (squares[idx]?.type) {
+                            PieceType.QUEEN -> 0
+                            PieceType.ROOK -> 1
+                            PieceType.BISHOP -> 2
+                            else -> 3
+                        }
+                        rankPriority * 10 + typePriority
+                    }
+                    .firstOrNull()
+                if (candidate != null) {
+                    squares[candidate] = Piece(side, PieceType.KING)
+                }
+            } else if (kingIndices.size > 1) {
+                // Keep first king, demote extras to Queen
+                kingIndices.drop(1).forEach { idx ->
+                    squares[idx] = Piece(side, PieceType.QUEEN)
+                }
+            }
+        }
     }
 
     private fun classifyCell(bmp: Bitmap, x0: Int, y0: Int, w: Int, h: Int): Piece? {

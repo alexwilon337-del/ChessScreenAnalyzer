@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.2.apk
-          if gh release view v1.2.2 >/dev/null 2>&1; then
-            gh release upload v1.2.2 ChessScreenAnalyzer-v1.2.2.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.3.apk
+          if gh release view v1.2.3 >/dev/null 2>&1; then
+            gh release upload v1.2.3 ChessScreenAnalyzer-v1.2.3.apk --clobber
           else
-            gh release create v1.2.2 ChessScreenAnalyzer-v1.2.2.apk \
-              --title "ChessScreenAnalyzer v1.2.2 (Android 11-17 Fix)" \
-              --notes "Fix Android 14-16 ForegroundServiceStartNotAllowedException (removed premature moveTaskToBack), smooth slide-in/out drawer animation, specialUse FGS fallback, and immediate Stockfish 17 startup analysis."
+            gh release create v1.2.3 ChessScreenAnalyzer-v1.2.3.apk \
+              --title "ChessScreenAnalyzer v1.2.3 (Auto-Detect Board + King Fix)" \
+              --notes "Add BoardAutoDetector to snap automatically to Chess.com/Lichess boards, fix King vs Queen classification bug that blocked live analysis, and update arrows dynamically."
           fi
