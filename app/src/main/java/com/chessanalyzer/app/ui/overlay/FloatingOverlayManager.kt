@@ -89,7 +89,8 @@ class FloatingOverlayManager(
             }
             val bottomSide = state.boardState?.bottomSide ?: Side.WHITE
             val primary = state.primaryAnalysis
-            arrowView?.updateArrows(bottomSide, primary?.candidates.orEmpty(), primary?.blunder)
+            val threat = state.opponentAnalysis?.candidates?.firstOrNull()
+            arrowView?.updateArrows(bottomSide, primary?.candidates.orEmpty(), threat, primary?.blunder)
             cardView?.render(state)
         }
     }

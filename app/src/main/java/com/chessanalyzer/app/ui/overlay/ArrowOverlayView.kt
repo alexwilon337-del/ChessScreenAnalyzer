@@ -19,6 +19,7 @@ class ArrowOverlayView(context: Context) : View(context) {
 
     private var bottomSide: Side = Side.WHITE
     private var candidates: List<CandidateMove> = emptyList()
+    private var threatMove: CandidateMove? = null
     private var blunder: BlunderWarning? = null
 
     private val winPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -30,6 +31,13 @@ class ArrowOverlayView(context: Context) : View(context) {
 
     private val altWinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(150, 56, 189, 248)
+        strokeWidth = 8f
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    private val threatPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(185, 245, 158, 11)
         strokeWidth = 8f
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -61,10 +69,12 @@ class ArrowOverlayView(context: Context) : View(context) {
     fun updateArrows(
         bottomSide: Side,
         candidates: List<CandidateMove>,
+        threatMove: CandidateMove?,
         blunder: BlunderWarning?
     ) {
         this.bottomSide = bottomSide
         this.candidates = candidates
+        this.threatMove = threatMove
         this.blunder = blunder
         postInvalidate()
     }
@@ -73,7 +83,12 @@ class ArrowOverlayView(context: Context) : View(context) {
         super.onDraw(canvas)
         if (width <= 0 || height <= 0) return
 
-        // Draw blunder trap first (red dashed)
+        // Opponent threat arrow (amber)
+        threatMove?.let { t ->
+            drawMoveArrow(canvas, t.uci, threatPaint, Color.argb(200, 245, 158, 11), "Đe dọa")
+        }
+
+        // Blunder trap arrow (red dashed)
         blunder?.let { b ->
             drawMoveArrow(canvas, b.uci, blunderPaint, Color.argb(220, 239, 68, 68), "Bẫy")
         }

@@ -77,7 +77,8 @@ class StockfishEngine(private val binaryPath: String) {
                     mateIn = info.mateIn,
                     probabilityPct = probs.getOrElse(idx) { 0 },
                     pv = info.pv.take(5),
-                    tag = tag
+                    tag = tag,
+                    wdl = info.wdl
                 )
             }
 
@@ -111,12 +112,17 @@ class StockfishEngine(private val binaryPath: String) {
             }
 
             val best = candidates.firstOrNull()
+            val topInfo = sortedInfos.firstOrNull()
             val summaryVi = MoveAnalyzer.buildVietnameseSummary(turn, best, blunder, bottomSide)
             PositionAnalysis(
                 fen = fen,
                 turn = turn,
                 evalCp = best?.scoreCp ?: 0,
                 mateIn = best?.mateIn,
+                depth = topInfo?.depth ?: 0,
+                nps = topInfo?.nps ?: 0L,
+                wdl = best?.wdl,
+                winPct = MoveAnalyzer.cpToWinPct(best?.scoreCp ?: 0),
                 candidates = candidates,
                 blunder = blunder,
                 summaryVi = summaryVi
@@ -167,6 +173,7 @@ class StockfishEngine(private val binaryPath: String) {
         readUntil("uciok")
         send("setoption name Threads value 2")
         send("setoption name Hash value 32")
+        send("setoption name UCI_ShowWDL value true")
         send("isready")
         readUntil("readyok")
     }

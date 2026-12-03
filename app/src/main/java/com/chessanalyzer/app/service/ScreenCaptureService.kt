@@ -25,6 +25,8 @@ import com.chessanalyzer.app.chess.FenBuilder
 import com.chessanalyzer.app.chess.Piece
 import com.chessanalyzer.app.chess.Side
 import com.chessanalyzer.app.engine.AnalysisConfig
+import com.chessanalyzer.app.engine.MoveAnalyzer
+import com.chessanalyzer.app.engine.MoveQuality
 import com.chessanalyzer.app.engine.PositionAnalysis
 import com.chessanalyzer.app.engine.StockfishEngine
 import com.chessanalyzer.app.opening.LichessApiClient
@@ -48,6 +50,10 @@ data class LiveAnalysisState(
     val primaryAnalysis: PositionAnalysis? = null,
     val opponentAnalysis: PositionAnalysis? = null,
     val openingEntry: OpeningEntry? = null,
+    val lastMoveQuality: MoveQuality? = null,
+    val winPctHistory: List<Double> = emptyList(),
+    val cloudEvalCp: Int? = null,
+    val cloudBestMove: String? = null,
     val isScanning: Boolean = false,
     val statusText: String = "Sẵn sàng quét"
 )
@@ -95,6 +101,8 @@ class ScreenCaptureService : Service() {
 
     private var prevBoard: BoardState? = null
     private var lastTurn: Side = Side.WHITE
+    private var prevWinPct: Double? = null
+    private val winPctHistory = ArrayDeque<Double>()
 
     override fun onCreate() {
         super.onCreate()
@@ -279,12 +287,26 @@ class ScreenCaptureService : Service() {
             engine.analyze(oppFen, config, board.bottomSide)
         } else null
 
+        val cloudEval = if (config.useLichessOnline) {
+            LichessApiClient.fetchCloudEval(primaryFen)
+        } else null
+
+        val currWinPct = primaryAnalysis.winPct
+        val moveQuality = prevWinPct?.let { MoveAnalyzer.classifyMoveByWinDrop(it, currWinPct) }
+        prevWinPct = currWinPct
+        if (winPctHistory.size >= 24) winPctHistory.removeFirst()
+        winPctHistory.addLast(currWinPct)
+
         overlayManager.updateState(
             LiveAnalysisState(
                 boardState = board,
                 primaryAnalysis = primaryAnalysis,
                 opponentAnalysis = opponentAnalysis,
                 openingEntry = opening,
+                lastMoveQuality = moveQuality,
+                winPctHistory = winPctHistory.toList(),
+                cloudEvalCp = cloudEval?.first,
+                cloudBestMove = cloudEval?.second,
                 isScanning = autoScanEnabled,
                 statusText = if (autoScanEnabled) "Đang quét liên tục" else "Tạm dừng"
             ),

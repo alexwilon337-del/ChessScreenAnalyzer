@@ -32,7 +32,14 @@ class AnalysisCardView(
 ) : LinearLayout(context) {
 
     private val titleView = TextView(context)
+    private val telemetryView = TextView(context)
     private val evalBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
+    private val wdlWinBar = View(context)
+    private val wdlDrawBar = View(context)
+    private val wdlLossBar = View(context)
+    private val wdlTextView = TextView(context)
+    private val sparklineView = EvalSparklineView(context)
+    private val moveQualityView = TextView(context)
     private val summaryView = TextView(context)
     private val openingView = TextView(context)
     private val candidatesView = TextView(context)
@@ -167,22 +174,60 @@ class AnalysisCardView(
             progress = 50
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 10).apply {
                 topMargin = 8
-                bottomMargin = 6
+                bottomMargin = 4
             }
         }
         addView(evalBar)
 
+        // Stockfish 17 WDL 3-color bar (Win / Draw / Loss %)
+        val wdlBarRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 10).apply {
+                bottomMargin = 2
+            }
+        }
+        wdlWinBar.setBackgroundColor(Color.parseColor("#22C55E"))
+        wdlDrawBar.setBackgroundColor(Color.parseColor("#64748B"))
+        wdlLossBar.setBackgroundColor(Color.parseColor("#EF4444"))
+        wdlBarRow.addView(wdlWinBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 34f))
+        wdlBarRow.addView(wdlDrawBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 33f))
+        wdlBarRow.addView(wdlLossBar, LayoutParams(0, LayoutParams.MATCH_PARENT, 33f))
+        addView(wdlBarRow)
+
+        val metaRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        wdlTextView.apply {
+            text = "Thắng --% • Hòa --% • Thua --%"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 10f
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f)
+        }
+        telemetryView.apply {
+            text = "SF17 NNUE"
+            setTextColor(Color.parseColor("#94A3B8"))
+            textSize = 10f
+        }
+        metaRow.addView(wdlTextView)
+        metaRow.addView(telemetryView)
+        addView(metaRow)
+
+        sparklineView.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 48).apply {
+            topMargin = 4
+            bottomMargin = 4
+        }
+        addView(sparklineView)
+
         val scroll = ScrollView(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 340)
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, 300)
         }
         val body = LinearLayout(context).apply { orientation = VERTICAL }
 
-        listOf(summaryView, candidatesView, openingView, opponentView, blunderView).forEach { tv ->
+        listOf(moveQualityView, summaryView, candidatesView, openingView, opponentView, blunderView).forEach { tv ->
             tv.setTextColor(Color.WHITE)
             tv.textSize = 11.5f
-            tv.setPadding(0, 5, 0, 5)
+            tv.setPadding(0, 4, 0, 4)
             body.addView(tv)
         }
+        moveQualityView.setTextColor(Color.parseColor("#F472B6"))
         summaryView.setTextColor(Color.parseColor("#E2E8F0"))
         candidatesView.setTextColor(Color.parseColor("#86EFAC"))
         openingView.setTextColor(Color.parseColor("#38BDF8"))
@@ -324,17 +369,41 @@ class AnalysisCardView(
             if (primary != null) {
                 val clamped = primary.evalCp.coerceIn(-800, 800)
                 evalBar.progress = ((clamped + 800) * 100 / 1600)
+
+                primary.wdl?.let { wdl ->
+                    (wdlWinBar.layoutParams as LayoutParams).weight = wdl.winPct.coerceAtLeast(1).toFloat()
+                    (wdlDrawBar.layoutParams as LayoutParams).weight = wdl.drawPct.coerceAtLeast(1).toFloat()
+                    (wdlLossBar.layoutParams as LayoutParams).weight = wdl.lossPct.coerceAtLeast(1).toFloat()
+                    wdlWinBar.requestLayout()
+                    wdlTextView.text = "Thắng ${wdl.winPct}% • Hòa ${wdl.drawPct}% • Thua ${wdl.lossPct}%"
+                }
+
+                val npsStr = if (primary.nps >= 1000) "${primary.nps / 1000}k nps" else "${primary.nps} nps"
+                val cloudTag = if (state.cloudEvalCp != null) " • ☁️ Cloud" else ""
+                telemetryView.text = "d${primary.depth} • $npsStr$cloudTag"
+
+                moveQualityView.text = state.lastMoveQuality?.let { q ->
+                    "Nước vừa đi: ${q.symbol} ${q.labelVi}"
+                } ?: ""
+
                 summaryView.text = "Thế trận: ${primary.summaryVi}"
 
                 val lines = primary.candidates.take(3).mapIndexed { i, c ->
                     val scoreStr = c.mateIn?.let { "#$it" } ?: String.format("%+.2f", c.scoreCp / 100.0)
                     "${i + 1}. ${c.uci} (${c.probabilityPct}%) [$scoreStr] • ${c.tag}"
                 }
-                candidatesView.text = "Gợi ý thắng:\n" + lines.joinToString("\n")
+                val cloudLine = if (state.cloudBestMove != null && state.cloudEvalCp != null) {
+                    "\n☁️ Lichess Cloud: ${state.cloudBestMove} [${String.format("%+.2f", state.cloudEvalCp / 100.0)}]"
+                } else ""
+                candidatesView.text = "Gợi ý thắng:\n" + lines.joinToString("\n") + cloudLine
 
                 blunderView.text = primary.blunder?.let {
                     "Bẫy dễ thua: ${it.reasonVi}"
                 } ?: ""
+            }
+
+            if (state.winPctHistory.isNotEmpty()) {
+                sparklineView.setHistory(state.winPctHistory)
             }
 
             openingView.text = state.openingEntry?.let { op ->

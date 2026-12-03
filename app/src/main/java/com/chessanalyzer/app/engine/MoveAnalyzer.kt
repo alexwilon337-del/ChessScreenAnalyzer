@@ -4,12 +4,31 @@ import com.chessanalyzer.app.chess.Side
 import kotlin.math.exp
 import kotlin.math.roundToInt
 
+data class WdlStats(
+    val winPermille: Int,
+    val drawPermille: Int,
+    val lossPermille: Int
+) {
+    val winPct: Int get() = (winPermille / 10.0).roundToInt()
+    val drawPct: Int get() = (drawPermille / 10.0).roundToInt()
+    val lossPct: Int get() = (100 - winPct - drawPct).coerceIn(0, 100)
+}
+
+enum class MoveQuality(val symbol: String, val labelVi: String) {
+    BEST("✓", "Chuẩn xác"),
+    INACCURACY("?!", "Thiếu chính xác"),
+    MISTAKE("?", "Sai lầm"),
+    BLUNDER("??", "Sai lầm nghiêm trọng")
+}
+
 data class UciInfo(
     val depth: Int,
     val multipv: Int,
     val scoreCp: Int,
     val mateIn: Int?,
-    val pv: List<String>
+    val pv: List<String>,
+    val nps: Long = 0L,
+    val wdl: WdlStats? = null
 )
 
 data class CandidateMove(
@@ -18,7 +37,8 @@ data class CandidateMove(
     val mateIn: Int?,
     val probabilityPct: Int,
     val pv: List<String>,
-    val tag: String
+    val tag: String,
+    val wdl: WdlStats? = null
 )
 
 data class BlunderWarning(
@@ -33,6 +53,10 @@ data class PositionAnalysis(
     val turn: Side,
     val evalCp: Int,
     val mateIn: Int?,
+    val depth: Int = 0,
+    val nps: Long = 0L,
+    val wdl: WdlStats? = null,
+    val winPct: Double = 50.0,
     val candidates: List<CandidateMove>,
     val blunder: BlunderWarning?,
     val summaryVi: String
@@ -48,6 +72,8 @@ object MoveAnalyzer {
         var multipv = 1
         var scoreCp = 0
         var mateIn: Int? = null
+        var nps = 0L
+        var wdl: WdlStats? = null
         val pv = mutableListOf<String>()
 
         var i = 1
@@ -55,6 +81,16 @@ object MoveAnalyzer {
             when (tokens[i]) {
                 "depth" -> depth = tokens.getOrNull(i + 1)?.toIntOrNull() ?: depth
                 "multipv" -> multipv = tokens.getOrNull(i + 1)?.toIntOrNull() ?: multipv
+                "nps" -> nps = tokens.getOrNull(i + 1)?.toLongOrNull() ?: nps
+                "wdl" -> {
+                    val w = tokens.getOrNull(i + 1)?.toIntOrNull()
+                    val d = tokens.getOrNull(i + 2)?.toIntOrNull()
+                    val l = tokens.getOrNull(i + 3)?.toIntOrNull()
+                    if (w != null && d != null && l != null) {
+                        wdl = WdlStats(w, d, l)
+                        i += 3
+                    }
+                }
                 "score" -> {
                     val kind = tokens.getOrNull(i + 1)
                     val valInt = tokens.getOrNull(i + 2)?.toIntOrNull() ?: 0
@@ -76,7 +112,23 @@ object MoveAnalyzer {
         }
 
         if (pv.isEmpty()) return null
-        return UciInfo(depth, multipv, scoreCp, mateIn, pv)
+        return UciInfo(depth, multipv, scoreCp, mateIn, pv, nps, wdl)
+    }
+
+    /** Lichess logistic win probability formula: 0.0..100.0 */
+    fun cpToWinPct(cp: Int): Double {
+        val clamped = cp.coerceIn(-4000, 4000)
+        return 50.0 + 50.0 * (2.0 / (1.0 + exp(-0.00368208 * clamped)) - 1.0)
+    }
+
+    fun classifyMoveByWinDrop(prevWinPct: Double, currWinPct: Double): MoveQuality {
+        val drop = prevWinPct - currWinPct
+        return when {
+            drop >= 15.0 -> MoveQuality.BLUNDER
+            drop >= 10.0 -> MoveQuality.MISTAKE
+            drop >= 5.0 -> MoveQuality.INACCURACY
+            else -> MoveQuality.BEST
+        }
     }
 
     fun computeProbabilities(

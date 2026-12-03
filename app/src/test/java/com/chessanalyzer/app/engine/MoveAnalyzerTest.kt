@@ -52,4 +52,24 @@ class MoveAnalyzerTest {
         assertEquals("c6d5", blunder.refutationUci)
         assertTrue(blunder.dropCp >= 150)
     }
+
+    @Test
+    fun parseUciInfoLine_extractsWdlDepthAndNps() {
+        val line = "info depth 20 multipv 1 score cp 145 wdl 620 310 70 nps 450000 pv e2e4 e7e5"
+        val info = MoveAnalyzer.parseUciInfoLine(line)
+        assertNotNull(info)
+        assertEquals(20, info!!.depth)
+        assertEquals(450000L, info.nps)
+        assertNotNull(info.wdl)
+        assertEquals(62, info.wdl!!.winPct)
+        assertEquals(31, info.wdl!!.drawPct)
+        assertEquals(7, info.wdl!!.lossPct)
+    }
+
+    @Test
+    fun lichessWinPct_andMoveClassification_classifyBlunderCorrectly() {
+        assertEquals(50.0, MoveAnalyzer.cpToWinPct(0), 0.1)
+        val quality = MoveAnalyzer.classifyMoveByWinDrop(prevWinPct = 65.0, currWinPct = 42.0)
+        assertEquals(MoveQuality.BLUNDER, quality)
+    }
 }
