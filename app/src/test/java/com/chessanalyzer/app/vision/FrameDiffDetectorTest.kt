@@ -35,4 +35,14 @@ class FrameDiffDetectorTest {
         // Further identical frames -> false
         assertFalse(detector.shouldTriggerScan(moving))
     }
+
+    @Test
+    fun consumePendingOnIdle_triggersWhenNoNewFrameArrives() {
+        val detector = FrameDiffDetector(diffThreshold = 0.03)
+        val initial = IntArray(64 * 64) { 40 }
+        assertFalse(detector.shouldTriggerScan(initial))
+        // Screen stayed static (acquireLatestImage returned null) -> consumePendingOnIdle triggers!
+        assertTrue(detector.consumePendingOnIdle())
+        assertFalse(detector.consumePendingOnIdle())
+    }
 }

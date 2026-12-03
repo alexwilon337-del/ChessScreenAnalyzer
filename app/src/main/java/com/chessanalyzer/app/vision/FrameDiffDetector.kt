@@ -18,6 +18,13 @@ class FrameDiffDetector(
         pendingFrame = null
     }
 
+    fun consumePendingOnIdle(): Boolean {
+        val pending = pendingFrame ?: return false
+        lastAnalyzedFrame = pending
+        pendingFrame = null
+        return true
+    }
+
     fun shouldTriggerScan(current64x64: IntArray): Boolean {
         val last = lastAnalyzedFrame
         if (last == null) {

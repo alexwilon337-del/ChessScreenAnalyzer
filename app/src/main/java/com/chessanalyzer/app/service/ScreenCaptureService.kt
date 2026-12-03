@@ -243,10 +243,11 @@ class ScreenCaptureService : Service() {
     }
 
     private fun setupVirtualDisplay() {
-        val metrics = resources.displayMetrics
-        val w = metrics.widthPixels
-        val h = metrics.heightPixels
-        val dpi = metrics.densityDpi
+        val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
+        val bounds = wm.maximumWindowMetrics.bounds
+        val w = bounds.width()
+        val h = bounds.height()
+        val dpi = resources.displayMetrics.densityDpi
         imageReader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         virtualDisplay = mediaProjection?.createVirtualDisplay(
             "ChessCapture",
@@ -260,28 +261,40 @@ class ScreenCaptureService : Service() {
     private fun startScanLoop() {
         scanJob?.cancel()
         scanJob = scope.launch {
+            var lastBoardSnap: Bitmap? = null
             while (isActive) {
                 if (autoScanEnabled) {
                     val bmp = captureBoardBitmap()
                     if (bmp != null) {
+                        lastBoardSnap?.recycle()
+                        lastBoardSnap = bmp.copy(Bitmap.Config.ARGB_8888, false)
                         val gray64 = downsampleGray64(bmp)
                         if (diffDetector.shouldTriggerScan(gray64)) {
-                            analysisJob?.cancel()
-                            engine.cancelCurrentSearch()
-                            val snapshot = bmp
-                            analysisJob = scope.launch {
-                                try {
-                                    analyzeBitmap(snapshot)
-                                } finally {
-                                    snapshot.recycle()
-                                }
-                            }
+                            launchAnalysis(bmp)
                         } else {
                             bmp.recycle()
+                        }
+                    } else if (diffDetector.consumePendingOnIdle()) {
+                        // Screen settled with no new frame pushed by VirtualDisplay
+                        lastBoardSnap?.copy(Bitmap.Config.ARGB_8888, false)?.let { snap ->
+                            launchAnalysis(snap)
                         }
                     }
                 }
                 delay(config.scanIntervalMs.coerceIn(400L, 2500L))
+            }
+            lastBoardSnap?.recycle()
+        }
+    }
+
+    private fun launchAnalysis(snapshot: Bitmap) {
+        analysisJob?.cancel()
+        engine.cancelCurrentSearch()
+        analysisJob = scope.launch {
+            try {
+                analyzeBitmap(snapshot)
+            } finally {
+                snapshot.recycle()
             }
         }
     }
@@ -454,12 +467,12 @@ class ScreenCaptureService : Service() {
             )
             fullBmp.copyPixelsFromBuffer(buffer)
             if (!manualCalibrated) {
-                BoardAutoDetector.detectBoardRect(fullBmp)?.let { detected ->
+                BoardAutoDetector.detectBoardRect(fullBmp, img.width)?.let { detected ->
                     boardRect = detected
                 }
             }
-            val maxW = fullBmp.width
-            val maxH = fullBmp.height
+            val maxW = img.width.coerceAtMost(fullBmp.width)
+            val maxH = img.height.coerceAtMost(fullBmp.height)
             val safeLeft = boardRect.left.coerceIn(0, (maxW - 8).coerceAtLeast(0))
             val safeTop = boardRect.top.coerceIn(0, (maxH - 8).coerceAtLeast(0))
             val safeWidth = boardRect.width().coerceIn(8, (maxW - safeLeft).coerceAtLeast(1))
