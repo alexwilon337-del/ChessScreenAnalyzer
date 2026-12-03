@@ -120,7 +120,7 @@ class ScreenCaptureService : Service() {
 
     private var prevBoard: BoardState? = null
     private var lastTurn: Side = Side.WHITE
-    @Volatile
+    private val snapLock = Any()
     private var lastBoardSnap: Bitmap? = null
     private var prevWinPct: Double? = null
     private val winPctHistory = ArrayDeque<Double>()
