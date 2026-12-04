@@ -156,15 +156,27 @@ object MoveAnalyzer {
         return raw
     }
 
-    fun styleBoostFor(info: UciInfo, bestCp: Int, style: AttackStyle): Double {
+    fun styleBoostFor(
+        info: UciInfo,
+        bestCp: Int,
+        style: AttackStyle,
+        turn: Side = Side.WHITE
+    ): Double {
         if (style == AttackStyle.BALANCED) return 0.0
         val delta = bestCp - info.scoreCp
         if (delta > 60) return 0.0
         return when (style) {
             AttackStyle.AGGRESSIVE -> {
                 val uci = info.pv.firstOrNull().orEmpty()
+                val fromRank = uci.getOrNull(1)?.digitToIntOrNull() ?: 4
                 val toRank = uci.getOrNull(3)?.digitToIntOrNull() ?: 4
-                val forwardBonus = if (toRank >= 6 || toRank <= 3) 35.0 else 15.0
+                val advancing = if (turn == Side.WHITE) toRank > fromRank else toRank < fromRank
+                val deepAttack = if (turn == Side.WHITE) toRank >= 6 else toRank <= 3
+                val forwardBonus = when {
+                    deepAttack && advancing -> 35.0
+                    advancing -> 20.0
+                    else -> 0.0
+                }
                 if (info.mateIn != null && info.mateIn > 0) 80.0 else forwardBonus
             }
             AttackStyle.SOLID -> {

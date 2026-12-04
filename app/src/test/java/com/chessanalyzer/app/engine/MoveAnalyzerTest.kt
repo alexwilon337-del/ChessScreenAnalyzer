@@ -72,4 +72,33 @@ class MoveAnalyzerTest {
         val quality = MoveAnalyzer.classifyMoveByWinDrop(prevWinPct = 65.0, currWinPct = 42.0)
         assertEquals(MoveQuality.BLUNDER, quality)
     }
+
+    @Test
+    fun styleBoostFor_onlyBoostsForwardAttacksForActiveSide() {
+        val whiteAttack = UciInfo(depth = 14, multipv = 1, scoreCp = 50, mateIn = null, pv = listOf("d3h7"))
+        val whiteRetreat = UciInfo(depth = 14, multipv = 2, scoreCp = 50, mateIn = null, pv = listOf("d3d1"))
+        assertEquals(
+            35.0,
+            MoveAnalyzer.styleBoostFor(whiteAttack, 50, AttackStyle.AGGRESSIVE, com.chessanalyzer.app.chess.Side.WHITE),
+            0.01
+        )
+        assertEquals(
+            0.0,
+            MoveAnalyzer.styleBoostFor(whiteRetreat, 50, AttackStyle.AGGRESSIVE, com.chessanalyzer.app.chess.Side.WHITE),
+            0.01
+        )
+
+        val blackAttack = UciInfo(depth = 14, multipv = 1, scoreCp = 50, mateIn = null, pv = listOf("d6d2"))
+        val blackRetreat = UciInfo(depth = 14, multipv = 2, scoreCp = 50, mateIn = null, pv = listOf("d6d8"))
+        assertEquals(
+            35.0,
+            MoveAnalyzer.styleBoostFor(blackAttack, 50, AttackStyle.AGGRESSIVE, com.chessanalyzer.app.chess.Side.BLACK),
+            0.01
+        )
+        assertEquals(
+            0.0,
+            MoveAnalyzer.styleBoostFor(blackRetreat, 50, AttackStyle.AGGRESSIVE, com.chessanalyzer.app.chess.Side.BLACK),
+            0.01
+        )
+    }
 }

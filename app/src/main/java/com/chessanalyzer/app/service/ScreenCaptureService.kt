@@ -821,6 +821,16 @@ class ScreenCaptureService : Service() {
             secondaryJob?.cancel()
             enrichJob?.cancel()
             engine.cancelCurrentSearch()
+            prevBoard = null
+            lastAnalyzedPlacement = null
+            lastAnalyzedSide = null
+            diffDetector.reset()
+            synchronized(snapLock) {
+                lastBoardSnap?.recycle()
+                lastBoardSnap = null
+                lastMovedSnap?.recycle()
+                lastMovedSnap = null
+            }
             overlayManager.updateState(
                 LiveAnalysisState(
                     isScanning = false,
@@ -896,7 +906,15 @@ class ScreenCaptureService : Service() {
     }
 
     private fun clearSavedCalibratedRect() {
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().clear().apply()
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .remove(KEY_CALIB_SAVED)
+            .remove(KEY_CALIB_L)
+            .remove(KEY_CALIB_T)
+            .remove(KEY_CALIB_R)
+            .remove(KEY_CALIB_B)
+            .remove(KEY_CALIB_W)
+            .remove(KEY_CALIB_H)
+            .apply()
     }
 
     private fun captureBoardBitmap(): Bitmap? {

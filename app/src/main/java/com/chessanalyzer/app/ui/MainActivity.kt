@@ -133,9 +133,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnStopOverlay).setOnClickListener {
-            startService(Intent(this, ScreenCaptureService::class.java).apply {
-                action = ScreenCaptureService.ACTION_STOP
-            })
+            stopService(Intent(this, ScreenCaptureService::class.java))
             Toast.makeText(this, "Đã tắt cửa sổ nổi", Toast.LENGTH_SHORT).show()
         }
 

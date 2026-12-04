@@ -134,9 +134,10 @@ class FloatingOverlayManager(
 
     fun isCardOverlappingRect(rect: Rect): Boolean {
         val cv = cardView ?: return false
-        val p = cardParams ?: return false
         if (cv.visibility != View.VISIBLE || cv.width <= 0 || cv.height <= 0) return false
-        val cardRect = Rect(p.x, p.y, p.x + cv.width, p.y + cv.height)
+        val loc = IntArray(2)
+        cv.getLocationOnScreen(loc)
+        val cardRect = Rect(loc[0], loc[1], loc[0] + cv.width, loc[1] + cv.height)
         return Rect.intersects(cardRect, rect)
     }
 

@@ -399,7 +399,7 @@ class AnalysisCardView(
                 if (suppressCallbacks) return@setOnCheckedChangeListener
                 eloSeekBar.isEnabled = !checked
                 currentConfig = currentConfig.copy(
-                    customElo = if (checked) null else (1320 + eloSeekBar.progress * 50).coerceIn(1320, 3190)
+                    customElo = if (checked) null else (1300 + eloSeekBar.progress * 50).coerceIn(1320, 3190)
                 )
                 updateSliderLabels()
                 onConfigChanged(currentConfig)
@@ -423,13 +423,13 @@ class AnalysisCardView(
         settingsContainer.addView(eloHeader)
 
         eloSeekBar.apply {
-            max = 37 // 1320 + 37*50 = 3170
-            progress = 27 // ~2670
+            max = 38 // 1300 + 38*50 -> coerced 1320..3190
+            progress = 28 // exact 2700
             setOnTouchListener { v, _ -> v.parent.requestDisallowInterceptTouchEvent(true); false }
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(sb: SeekBar?, prog: Int, fromUser: Boolean) {
                     if (!fromUser || suppressCallbacks) return
-                    val elo = (1320 + prog * 50).coerceIn(1320, 3190)
+                    val elo = (1300 + prog * 50).coerceIn(1320, 3190)
                     currentConfig = currentConfig.copy(customElo = elo)
                     updateSliderLabels()
                 }
@@ -643,7 +643,7 @@ class AnalysisCardView(
             maxNnueSwitch.isChecked = isMax
             eloSeekBar.isEnabled = !isMax
             config.customElo?.let { elo ->
-                eloSeekBar.progress = ((elo - 1320) / 50).coerceIn(0, 37)
+                eloSeekBar.progress = ((elo - 1300) / 50).coerceIn(0, 38)
             }
             scanRateSeekBar.progress = ((config.scanIntervalMs - 400L) / 100L).toInt().coerceIn(0, 16)
             alphaSeekBar.progress = (config.panelAlpha - 140).coerceIn(0, 105)
@@ -797,6 +797,8 @@ class AnalysisCardView(
 
             if (state.winPctHistory.isNotEmpty()) {
                 sparklineView.setHistory(state.winPctHistory)
+            } else if (primary == null) {
+                sparklineView.setHistory(listOf(50.0))
             }
 
             opponentView.text = state.opponentAnalysis?.candidates?.firstOrNull()?.let { opp ->

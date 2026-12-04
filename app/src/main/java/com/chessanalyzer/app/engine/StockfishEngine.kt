@@ -38,6 +38,9 @@ class StockfishEngine(private val binaryPath: String) {
         val myGen = searchGen.incrementAndGet()
         cancelCurrentSearch()
         mutex.withLock {
+            if (!currentCoroutineContext().isActive || searchGen.get() != myGen) {
+                throw kotlinx.coroutines.CancellationException("Superseded Stockfish request")
+            }
             ensureStarted()
             applyStrength(config.effectiveUciElo())
 
@@ -73,7 +76,7 @@ class StockfishEngine(private val binaryPath: String) {
                 throw IllegalStateException("Stockfish engine process exited unexpectedly")
             }
             val bestCp = sortedInfos.firstOrNull()?.scoreCp ?: 0
-            val boosts = sortedInfos.map { MoveAnalyzer.styleBoostFor(it, bestCp, config.attackStyle) }
+            val boosts = sortedInfos.map { MoveAnalyzer.styleBoostFor(it, bestCp, config.attackStyle, turn) }
             val probs = MoveAnalyzer.computeProbabilities(
                 sortedInfos.map { it.scoreCp },
                 boosts,
