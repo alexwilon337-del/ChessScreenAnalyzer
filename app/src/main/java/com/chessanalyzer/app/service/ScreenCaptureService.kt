@@ -478,18 +478,6 @@ class ScreenCaptureService : Service() {
         }
 
         val primaryAnalysis = engine.analyze(primaryFen, config, config.targetSide)
-        val opponentAnalysis = if (config.analyzeBothSides) {
-            val oppFen = FenBuilder.toFen(board, primaryTurn.opposite())
-            engine.analyze(oppFen, config, config.targetSide)
-        } else null
-
-        val cloudEval = if (config.useLichessOnline) {
-            LichessApiClient.fetchCloudEval(primaryFen)
-        } else null
-
-        val tablebase = if (config.useLichessOnline && MoveCoach.countPieces(primaryFen) <= 7) {
-            LichessApiClient.fetchTablebase(primaryFen)
-        } else null
 
         val currWinPct = primaryAnalysis.winPct
         val moveQuality = prevWinPct?.let { prev ->
@@ -506,21 +494,40 @@ class ScreenCaptureService : Service() {
         }.orEmpty()
         val accuracy = MoveCoach.computeAccuracyPct(winDrops)
 
+        // Immediately draw primary suggestion arrows & card without waiting for network or opponent search
+        val baseState = LiveAnalysisState(
+            boardState = board,
+            primaryAnalysis = primaryAnalysis,
+            openingEntry = opening,
+            lastMoveQuality = moveQuality,
+            accuracyPct = accuracy,
+            coachNoteVi = coachNote,
+            winPctHistory = winPctHistory.toList(),
+            isScanning = autoScanEnabled,
+            statusText = if (autoScanEnabled) "Đang quét liên tục" else "Tạm dừng"
+        )
+        overlayManager.updateState(baseState, boardRect)
+
+        // Enrich asynchronously with opponent threat, Cloud Eval, and Tablebase
+        val opponentAnalysis = if (config.analyzeBothSides) {
+            val oppFen = FenBuilder.toFen(board, primaryTurn.opposite())
+            engine.analyze(oppFen, config, config.targetSide)
+        } else null
+
+        val cloudEval = if (config.useLichessOnline) {
+            LichessApiClient.fetchCloudEval(primaryFen)
+        } else null
+
+        val tablebase = if (config.useLichessOnline && MoveCoach.countPieces(primaryFen) <= 7) {
+            LichessApiClient.fetchTablebase(primaryFen)
+        } else null
+
         overlayManager.updateState(
-            LiveAnalysisState(
-                boardState = board,
-                primaryAnalysis = primaryAnalysis,
+            baseState.copy(
                 opponentAnalysis = opponentAnalysis,
-                openingEntry = opening,
-                lastMoveQuality = moveQuality,
-                accuracyPct = accuracy,
-                coachNoteVi = coachNote,
                 tablebaseSummaryVi = tablebase,
-                winPctHistory = winPctHistory.toList(),
                 cloudEvalCp = cloudEval?.first,
-                cloudBestMove = cloudEval?.second,
-                isScanning = autoScanEnabled,
-                statusText = if (autoScanEnabled) "Đang quét liên tục" else "Tạm dừng"
+                cloudBestMove = cloudEval?.second
             ),
             boardRect
         )

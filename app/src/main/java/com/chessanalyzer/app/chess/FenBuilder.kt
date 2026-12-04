@@ -8,7 +8,10 @@ object FenBuilder {
         for (rank in 7 downTo 0) {
             var emptyCount = 0
             for (file in 0..7) {
-                val piece = board.pieceAtRankFile(rank, file)
+                var piece = board.pieceAtRankFile(rank, file)
+                if (piece != null && piece.type == PieceType.PAWN && (rank == 0 || rank == 7)) {
+                    piece = Piece(piece.side, PieceType.BISHOP)
+                }
                 if (piece == null) {
                     emptyCount++
                 } else {
@@ -39,10 +42,6 @@ object FenBuilder {
         var blackCount = 0
         for (idx in 0 until 64) {
             val p = board.squares[idx] ?: continue
-            val row = idx / 8
-            if (p.type == PieceType.PAWN && (row == 0 || row == 7)) {
-                return false
-            }
             if (p.side == Side.WHITE) {
                 whiteCount++
                 if (p.type == PieceType.KING) whiteKings++

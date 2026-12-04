@@ -29,7 +29,11 @@ class TemplateBoardRecognizer : BoardRecognizer {
                 val y0 = (row * cellH).toInt()
                 val w = cellW.toInt().coerceAtLeast(8)
                 val h = cellH.toInt().coerceAtLeast(8)
-                squares[row * 8 + col] = classifyCell(boardBitmap, x0, y0, w, h)
+                var piece = classifyCell(boardBitmap, x0, y0, w, h)
+                if (piece != null && piece.type == PieceType.PAWN && (row == 0 || row == 7)) {
+                    piece = Piece(piece.side, PieceType.BISHOP)
+                }
+                squares[row * 8 + col] = piece
             }
         }
 

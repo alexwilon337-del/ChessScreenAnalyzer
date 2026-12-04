@@ -30,6 +30,13 @@ class ArrowOverlayView(context: Context) : View(context) {
         style = Paint.Style.FILL
     }
 
+    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(170, 15, 23, 42)
+        strokeWidth = 17f
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+
     private val winPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(220, 34, 197, 94)
         strokeWidth = 12f
@@ -155,6 +162,7 @@ class ArrowOverlayView(context: Context) : View(context) {
         val lineEndX = tipX - cosA * (headLen * 0.65f)
         val lineEndY = tipY - sinA * (headLen * 0.65f)
 
+        canvas.drawLine(startX, startY, lineEndX, lineEndY, outlinePaint)
         canvas.drawLine(startX, startY, lineEndX, lineEndY, linePaint)
 
         val path = Path().apply {
