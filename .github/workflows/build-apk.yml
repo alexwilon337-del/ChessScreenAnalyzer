@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.17.apk
-          if gh release view v1.2.17 >/dev/null 2>&1; then
-            gh release upload v1.2.17 ChessScreenAnalyzer-v1.2.17.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.18.apk
+          if gh release view v1.2.18 >/dev/null 2>&1; then
+            gh release upload v1.2.18 ChessScreenAnalyzer-v1.2.18.apk --clobber
           else
-            gh release create v1.2.17 ChessScreenAnalyzer-v1.2.17.apk \
-              --title "ChessScreenAnalyzer v1.2.17 (Full Board/Piece Recognition, Fullscreen Arrow Alignment & Clean Capture)" \
-              --notes "Fix 2-square board detection offset (8-row checkerboard + adjacent header/footer penalty + top edge refinement), recalibrate piece classifier with margin sampling & silhouette checks (100% clean accuracy on real White & Black boards), switch ArrowOverlayView to MATCH_PARENT with fitInsetsTypes=0 for 0px offset on Android 11-17, add flicker-free arrow hide during clean frame capture + diff rebase, remove sticky bottomSide lock, and reset stale panel stats."
+            gh release create v1.2.18 ChessScreenAnalyzer-v1.2.18.apk \
+              --title "ChessScreenAnalyzer v1.2.18 (Green Square Grid Highlights & Continuous Move Tracking)" \
+              --notes "Replace arrows with clean green highlighted squares showing move probability (%), fix captureCleanBoardBitmap dropping clean frames on static screens, fix per-square diff sensitivity so single Pawn moves trigger next-move analysis reliably, fix CancellationException wiping UI when switching to Black/rescanning, guard Stockfish cancelCurrentSearch with isSearching, and keep lastBoardSnap overlay-free."
           fi

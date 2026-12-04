@@ -38,6 +38,7 @@ import com.chessanalyzer.app.vision.BoardAutoDetector
 import com.chessanalyzer.app.vision.BoardRecognizer
 import com.chessanalyzer.app.vision.FrameDiffDetector
 import com.chessanalyzer.app.vision.TemplateBoardRecognizer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,6 +127,12 @@ class ScreenCaptureService : Service() {
     private val winPctHistory = ArrayDeque<Double>()
     private val winDrops = mutableListOf<Double>()
 
+    @Volatile
+    private var needsRebase: Boolean = false
+
+    @Volatile
+    private var rebaseAfterOverlayMs: Long = 0L
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
@@ -157,17 +164,29 @@ class ScreenCaptureService : Service() {
                 val chosen = side ?: config.targetSide
                 config = config.copy(targetSide = chosen)
                 turnOverride = chosen
-                triggerSingleScan()
+                if (mediaProjection == null) {
+                    openingBook.allEntries().firstOrNull()?.let { analyzeSelectedOpening(it) }
+                } else {
+                    triggerSingleScan()
+                }
             },
             onFlipBottomSide = {
                 val next = (bottomSideOverride ?: prevBoard?.bottomSide ?: Side.WHITE).opposite()
                 bottomSideOverride = next
-                triggerSingleScan()
+                if (mediaProjection == null) {
+                    openingBook.allEntries().firstOrNull()?.let { analyzeSelectedOpening(it) }
+                } else {
+                    triggerSingleScan()
+                }
             },
             onConfigChanged = { newConfig ->
                 config = newConfig
                 turnOverride = newConfig.targetSide
-                triggerSingleScan()
+                if (mediaProjection == null) {
+                    openingBook.allEntries().firstOrNull()?.let { analyzeSelectedOpening(it) }
+                } else {
+                    triggerSingleScan()
+                }
             },
             onSelectOpening = { entry ->
                 analyzeSelectedOpening(entry)
@@ -235,6 +254,12 @@ class ScreenCaptureService : Service() {
         if (resultCode != -1 && data != null) {
             try {
                 releaseCaptureResources()
+                prevBoard = null
+                bottomSideOverride = null
+                prevWinPct = null
+                winDrops.clear()
+                winPctHistory.clear()
+                diffDetector.reset()
                 val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 mediaProjection = mgr.getMediaProjection(resultCode, data)
                 mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
@@ -313,17 +338,32 @@ class ScreenCaptureService : Service() {
         scanJob?.cancel()
         scanJob = scope.launch {
             while (isActive) {
-                if (autoScanEnabled) {
+                if (autoScanEnabled && analysisJob?.isActive != true) {
                     val bmp = captureBoardBitmap()
-                    if (bmp != null) {
-                        val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
-                        synchronized(snapLock) {
-                            lastBoardSnap?.recycle()
-                            lastBoardSnap = copy
+                    val now = System.currentTimeMillis()
+                    if (needsRebase) {
+                        if (bmp != null && now >= rebaseAfterOverlayMs) {
+                            diffDetector.rebaseReference(downsampleGray64(bmp))
+                            needsRebase = false
+                            bmp.recycle()
+                        } else {
+                            bmp?.recycle()
+                            if (now >= rebaseAfterOverlayMs + 400L) {
+                                needsRebase = false
+                            }
+                        }
+                    } else if (bmp != null) {
+                        val arrowsVisible = overlayManager.hasVisibleArrows()
+                        if (!arrowsVisible) {
+                            val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                            synchronized(snapLock) {
+                                lastBoardSnap?.recycle()
+                                lastBoardSnap = copy
+                            }
                         }
                         val gray64 = downsampleGray64(bmp)
                         if (diffDetector.shouldTriggerScan(gray64)) {
-                            val clean = if (overlayManager.hasVisibleArrows()) {
+                            val clean = if (arrowsVisible) {
                                 val captured = captureCleanBoardBitmap()
                                 if (captured != null) {
                                     bmp.recycle()
@@ -345,17 +385,14 @@ class ScreenCaptureService : Service() {
                         }
                     } else if (diffDetector.consumePendingOnIdle()) {
                         // Screen settled with no new frame pushed by VirtualDisplay
-                        val snap = if (overlayManager.hasVisibleArrows()) {
-                            captureCleanBoardBitmap()
-                        } else {
-                            synchronized(snapLock) {
-                                lastBoardSnap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
-                            }
+                        val snap = captureCleanBoardBitmap() ?: synchronized(snapLock) {
+                            lastBoardSnap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
                         }
                         snap?.let { launchAnalysis(it) }
                     }
                 }
-                delay(config.scanIntervalMs.coerceIn(400L, 2500L))
+                val waitMs = if (diffDetector.hasPendingFrame()) 260L else config.scanIntervalMs.coerceIn(400L, 2500L)
+                delay(waitMs)
             }
         }
     }
@@ -375,15 +412,8 @@ class ScreenCaptureService : Service() {
     private fun triggerSingleScan() {
         analysisJob?.cancel()
         engine.cancelCurrentSearch()
-        overlayManager.updateState(
-            LiveAnalysisState(
-                isScanning = autoScanEnabled,
-                statusText = "Đang quét lại bàn cờ..."
-            ),
-            Rect(boardRect)
-        )
         analysisJob = scope.launch {
-            val fresh = captureCleanBoardBitmap() ?: captureBoardBitmap()
+            val fresh = captureCleanBoardBitmap()
             if (fresh != null) {
                 val copy = fresh.copy(Bitmap.Config.ARGB_8888, false)
                 synchronized(snapLock) {
@@ -406,13 +436,29 @@ class ScreenCaptureService : Service() {
                         cached.recycle()
                     }
                 } else {
-                    overlayManager.updateState(
-                        LiveAnalysisState(
-                            isScanning = autoScanEnabled,
-                            statusText = "Chưa có khung hình từ màn hình — hãy kiểm tra quyền Chụp màn hình hoặc mở bàn cờ lên."
-                        ),
-                        boardRect
-                    )
+                    val boardFallback = prevBoard?.takeIf { FenBuilder.isValidPosition(it) }
+                    if (boardFallback != null) {
+                        try {
+                            runAnalysisForBoard(boardFallback, turnOverride ?: lastTurn)
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            overlayManager.updateState(
+                                LiveAnalysisState(
+                                    isScanning = autoScanEnabled,
+                                    statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
+                                ),
+                                Rect(boardRect)
+                            )
+                        }
+                    } else {
+                        overlayManager.updateState(
+                            LiveAnalysisState(
+                                isScanning = autoScanEnabled,
+                                statusText = "Chưa có khung hình từ màn hình — hãy kiểm tra quyền Chụp màn hình hoặc mở bàn cờ lên."
+                            ),
+                            Rect(boardRect)
+                        )
+                    }
                 }
             }
         }
@@ -438,12 +484,13 @@ class ScreenCaptureService : Service() {
 
             runAnalysisForBoard(board, turn)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             overlayManager.updateState(
                 LiveAnalysisState(
                     isScanning = autoScanEnabled,
                     statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
                 ),
-                boardRect
+                Rect(boardRect)
             )
         }
     }
@@ -467,16 +514,17 @@ class ScreenCaptureService : Service() {
                         isScanning = autoScanEnabled,
                         statusText = "Đang xem khai cuộc: ${entry.nameVi}"
                     ),
-                    boardRect
+                    Rect(boardRect)
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 overlayManager.updateState(
                     LiveAnalysisState(
                         openingEntry = entry,
                         isScanning = autoScanEnabled,
                         statusText = "Lỗi phân tích khai cuộc: ${e.message ?: e::class.java.simpleName}"
                     ),
-                    boardRect
+                    Rect(boardRect)
                 )
             }
         }
@@ -492,12 +540,13 @@ class ScreenCaptureService : Service() {
             try {
                 runAnalysisForBoard(updated, turnOverride ?: lastTurn)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 overlayManager.updateState(
                     LiveAnalysisState(
                         isScanning = autoScanEnabled,
                         statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
                     ),
-                    boardRect
+                    Rect(boardRect)
                 )
             }
         }
@@ -532,7 +581,15 @@ class ScreenCaptureService : Service() {
         }.orEmpty()
         val accuracy = MoveCoach.computeAccuracyPct(winDrops)
 
-        // Immediately draw primary suggestion arrows & card without waiting for network or opponent search
+        val sideLabel = if (primaryTurn == Side.WHITE) "Trắng" else "Đen"
+        val baseStatus = when {
+            primaryAnalysis.candidates.isEmpty() ->
+                "$sideLabel hiện không có nước hợp lệ (đối thủ đang bị chiếu hoặc ván cờ đã kết thúc)."
+            autoScanEnabled -> "Đang quét liên tục • Gợi ý $sideLabel"
+            else -> "Tạm dừng"
+        }
+
+        // Immediately draw primary suggestion squares & card without waiting for network or opponent search
         val baseState = LiveAnalysisState(
             boardState = board,
             primaryAnalysis = primaryAnalysis,
@@ -542,22 +599,12 @@ class ScreenCaptureService : Service() {
             coachNoteVi = coachNote,
             winPctHistory = winPctHistory.toList(),
             isScanning = autoScanEnabled,
-            statusText = if (autoScanEnabled) "Đang quét liên tục" else "Tạm dừng"
+            statusText = baseStatus
         )
         val rectSnap = Rect(boardRect)
+        rebaseAfterOverlayMs = System.currentTimeMillis() + 180L
+        needsRebase = true
         overlayManager.updateState(baseState, rectSnap)
-
-        // Rebase diffDetector once the new arrows are composited on screen so our own overlay never re-triggers a scan
-        scope.launch {
-            delay(150)
-            captureBoardBitmap()?.let { postArrow ->
-                try {
-                    diffDetector.rebaseReference(downsampleGray64(postArrow))
-                } finally {
-                    postArrow.recycle()
-                }
-            }
-        }
 
         // Enrich asynchronously with opponent threat, Cloud Eval, and Tablebase
         val opponentAnalysis = if (config.analyzeBothSides) {
@@ -604,18 +651,29 @@ class ScreenCaptureService : Service() {
     }
 
     private suspend fun captureCleanBoardBitmap(): Bitmap? {
-        val hidArrows = overlayManager.setArrowsTemporarilyHidden(true)
-        if (hidArrows) {
-            delay(65)
-            // Flush one buffered pre-hide frame if present
-            imageReader?.acquireLatestImage()?.close()
-            delay(30)
+        if (!overlayManager.hasVisibleArrows()) {
+            return captureBoardBitmap()
         }
+        // Drain any old dirty frame BEFORE hiding overlay so we capture the newly composited clean frame
+        imageReader?.acquireLatestImage()?.close()
+        val hidArrows = overlayManager.setArrowsTemporarilyHidden(true)
         return try {
-            captureBoardBitmap()
+            if (hidArrows) {
+                var clean: Bitmap? = null
+                for (attempt in 0 until 5) {
+                    delay(35)
+                    clean = captureBoardBitmap()
+                    if (clean != null) break
+                }
+                clean
+            } else {
+                captureBoardBitmap()
+            }
         } finally {
             if (hidArrows) {
                 overlayManager.setArrowsTemporarilyHidden(false)
+                rebaseAfterOverlayMs = System.currentTimeMillis() + 180L
+                needsRebase = true
             }
         }
     }

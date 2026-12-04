@@ -61,4 +61,24 @@ class FrameDiffDetectorTest {
         assertFalse(detector.shouldTriggerScan(boardWithArrows))
         assertFalse(detector.shouldTriggerScan(boardWithArrows))
     }
+
+    @Test
+    fun singlePawnMove_insideTwoSquares_triggersReliably() {
+        val detector = FrameDiffDetector()
+        val initial = IntArray(64 * 64) { 120 }
+        detector.shouldTriggerScan(initial)
+        assertTrue(detector.shouldTriggerScan(initial))
+
+        // Simulate moving a single small Pawn: only 1 of 64 squares (8x8 pixels) changes cleanly
+        val afterPawnPush = initial.copyOf()
+        for (y in 32 until 40) {
+            for (x in 32 until 40) {
+                afterPawnPush[y * 64 + x] = 230
+            }
+        }
+        // First moved frame -> pending settle; second settled frame -> MUST trigger!
+        assertFalse(detector.shouldTriggerScan(afterPawnPush))
+        assertTrue(detector.hasPendingFrame())
+        assertTrue(detector.shouldTriggerScan(afterPawnPush))
+    }
 }

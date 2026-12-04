@@ -67,7 +67,13 @@ class TemplateBoardRecognizer : BoardRecognizer {
                     squares[candidate] = Piece(side, PieceType.KING)
                 }
             } else if (kingIndices.size > 1) {
-                kingIndices.drop(1).forEach { idx ->
+                // Keep the king closest to natural king files (e/g/c) so Queens next to Kings aren't kept as King
+                val sortedKings = kingIndices.sortedBy { idx ->
+                    val col = idx % 8
+                    val minDistToKingCol = minOf(abs(col - 4), abs(col - 3), abs(col - 6), abs(col - 1))
+                    minDistToKingCol
+                }
+                sortedKings.drop(1).forEach { idx ->
                     squares[idx] = Piece(side, PieceType.QUEEN)
                 }
             }

@@ -27,6 +27,9 @@ class StockfishEngine(private val binaryPath: String) {
     @Volatile
     private var lastAppliedElo: Int? = -1
 
+    @Volatile
+    private var isSearching: Boolean = false
+
     suspend fun analyze(
         fen: String,
         config: AnalysisConfig,
@@ -43,16 +46,20 @@ class StockfishEngine(private val binaryPath: String) {
             // Stage 1: MultiPV 5 search for winning lines & Move %
             send("setoption name MultiPV value 5")
             send("position fen $fen")
-            send("go movetime ${config.multiPvTimeMs}")
-
+            isSearching = true
             val pvMap = mutableMapOf<Int, UciInfo>()
-            readUntilBestMove { line ->
-                MoveAnalyzer.parseUciInfoLine(line)?.let { info ->
-                    val prev = pvMap[info.multipv]
-                    if (prev == null || info.depth >= prev.depth) {
-                        pvMap[info.multipv] = info
+            try {
+                send("go movetime ${config.multiPvTimeMs}")
+                readUntilBestMove { line ->
+                    MoveAnalyzer.parseUciInfoLine(line)?.let { info ->
+                        val prev = pvMap[info.multipv]
+                        if (prev == null || info.depth >= prev.depth) {
+                            pvMap[info.multipv] = info
+                        }
                     }
                 }
+            } finally {
+                isSearching = false
             }
 
             val sortedInfos = pvMap.entries.sortedBy { it.key }.map { it.value }
@@ -100,14 +107,19 @@ class StockfishEngine(private val binaryPath: String) {
                 if (tempting.isNotEmpty()) {
                     send("setoption name MultiPV value 1")
                     send("position fen $fen")
-                    send("go movetime ${config.trapSearchTimeMs} searchmoves ${tempting.joinToString(" ")}")
+                    isSearching = true
                     var trapInfo: UciInfo? = null
-                    readUntilBestMove { line ->
-                        MoveAnalyzer.parseUciInfoLine(line)?.let { info ->
-                            if (trapInfo == null || info.depth >= trapInfo!!.depth) {
-                                trapInfo = info
+                    try {
+                        send("go movetime ${config.trapSearchTimeMs} searchmoves ${tempting.joinToString(" ")}")
+                        readUntilBestMove { line ->
+                            MoveAnalyzer.parseUciInfoLine(line)?.let { info ->
+                                if (trapInfo == null || info.depth >= trapInfo!!.depth) {
+                                    trapInfo = info
+                                }
                             }
                         }
+                    } finally {
+                        isSearching = false
                     }
                     trapInfo?.let { info ->
                         blunder = MoveAnalyzer.evaluateBlunder(bestCp, info)
@@ -135,7 +147,9 @@ class StockfishEngine(private val binaryPath: String) {
     }
 
     fun cancelCurrentSearch() {
+        if (!isSearching) return
         synchronized(writeLock) {
+            if (!isSearching) return
             try {
                 writer?.apply {
                     write("stop\n")
