@@ -103,11 +103,19 @@ class FloatingOverlayManager(
     fun showCalibrationFrame(currentRect: Rect, onConfirm: (Rect) -> Unit) {
         mainHandler.post {
             calibrationView?.let { wm.removeView(it) }
-            val view = CalibrationFrameView(context, currentRect) { confirmed ->
-                calibrationView?.let { wm.removeView(it) }
-                calibrationView = null
-                onConfirm(confirmed)
-            }
+            val view = CalibrationFrameView(
+                context = themedContext,
+                initialRect = currentRect,
+                onConfirm = { confirmed ->
+                    calibrationView?.let { wm.removeView(it) }
+                    calibrationView = null
+                    onConfirm(confirmed)
+                },
+                onCancel = {
+                    calibrationView?.let { wm.removeView(it) }
+                    calibrationView = null
+                }
+            )
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,

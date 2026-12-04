@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.11.apk
-          if gh release view v1.2.11 >/dev/null 2>&1; then
-            gh release upload v1.2.11 ChessScreenAnalyzer-v1.2.11.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.12.apk
+          if gh release view v1.2.12 >/dev/null 2>&1; then
+            gh release upload v1.2.12 ChessScreenAnalyzer-v1.2.12.apk --clobber
           else
-            gh release create v1.2.11 ChessScreenAnalyzer-v1.2.11.apk \
-              --title "ChessScreenAnalyzer v1.2.11 (Full Audit & Stability Release)" \
-              --notes "Reject pawns on rank 1/8 in board validation, reset Stockfish Elo cache on restart, eliminate double-scan on priority toggle, and guard square correction with analysisJob."
+            gh release create v1.2.12 ChessScreenAnalyzer-v1.2.12.apk \
+              --title "ChessScreenAnalyzer v1.2.12 (Final Clean Release)" \
+              --notes "Improve dark-square Black piece detection threshold and add Cancel button to CalibrationFrameView."
           fi

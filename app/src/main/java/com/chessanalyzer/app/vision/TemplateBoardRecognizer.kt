@@ -94,7 +94,7 @@ class TemplateBoardRecognizer : BoardRecognizer {
                 val px = (x0 + padX + gx * innerW / grid).coerceIn(0, bmp.width - 1)
                 val c = bmp.getPixel(px, py)
                 val dist = abs(Color.red(c) - bgR) + abs(Color.green(c) - bgG) + abs(Color.blue(c) - bgB)
-                if (dist > 55.0) {
+                if (dist > 40.0) {
                     fgMask[gy * grid + gx] = true
                     fgCount++
                     val lum = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
@@ -104,7 +104,7 @@ class TemplateBoardRecognizer : BoardRecognizer {
         }
 
         val fillRatio = fgCount.toDouble() / (grid * grid)
-        if (fillRatio < 0.09) return null
+        if (fillRatio < 0.10) return null
 
         val side = if (brightCount >= (fgCount * 0.18).coerceAtLeast(3.0)) Side.WHITE else Side.BLACK
 

@@ -20,7 +20,8 @@ import kotlin.math.min
 class CalibrationFrameView(
     context: Context,
     initialRect: Rect,
-    private val onConfirm: (Rect) -> Unit
+    private val onConfirm: (Rect) -> Unit,
+    private val onCancel: () -> Unit = {}
 ) : FrameLayout(context) {
 
     private var frameRect = Rect(initialRect)
@@ -52,17 +53,28 @@ class CalibrationFrameView(
 
     init {
         setWillNotDraw(false)
+        val btnRow = android.widget.LinearLayout(context).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+        }
+        val cancelBtn = Button(context).apply {
+            text = "Hủy"
+            setBackgroundColor(Color.parseColor("#334155"))
+            setTextColor(Color.WHITE)
+            setOnClickListener { onCancel() }
+        }
         val confirmBtn = Button(context).apply {
             text = "Khóa vùng bàn cờ"
             setBackgroundColor(Color.parseColor("#22C55E"))
             setTextColor(Color.BLACK)
             setOnClickListener { onConfirm(Rect(frameRect)) }
         }
+        btnRow.addView(cancelBtn)
+        btnRow.addView(confirmBtn)
         val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             bottomMargin = 80
         }
-        addView(confirmBtn, lp)
+        addView(btnRow, lp)
     }
 
     override fun onDraw(canvas: Canvas) {
