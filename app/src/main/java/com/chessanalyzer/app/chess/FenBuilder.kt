@@ -37,8 +37,12 @@ object FenBuilder {
         var blackKings = 0
         var whiteCount = 0
         var blackCount = 0
-        for (p in board.squares) {
-            if (p == null) continue
+        for (idx in 0 until 64) {
+            val p = board.squares[idx] ?: continue
+            val row = idx / 8
+            if (p.type == PieceType.PAWN && (row == 0 || row == 7)) {
+                return false
+            }
             if (p.side == Side.WHITE) {
                 whiteCount++
                 if (p.type == PieceType.KING) whiteKings++

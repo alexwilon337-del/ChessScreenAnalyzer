@@ -145,6 +145,7 @@ class ScreenCaptureService : Service() {
             }},
             onTurnOverride = { side ->
                 turnOverride = side
+                config = config.copy(prioritizeBottomSide = (side == null))
                 triggerSingleScan()
             },
             onFlipBottomSide = {
@@ -442,7 +443,21 @@ class ScreenCaptureService : Service() {
         val curr = prevBoard ?: return
         val updated = curr.copyWith(idx, piece)
         prevBoard = updated
-        scope.launch { runAnalysisForBoard(updated, turnOverride ?: lastTurn) }
+        analysisJob?.cancel()
+        engine.cancelCurrentSearch()
+        analysisJob = scope.launch {
+            try {
+                runAnalysisForBoard(updated, turnOverride ?: lastTurn)
+            } catch (e: Exception) {
+                overlayManager.updateState(
+                    LiveAnalysisState(
+                        isScanning = autoScanEnabled,
+                        statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
+                    ),
+                    boardRect
+                )
+            }
+        }
     }
 
     private suspend fun runAnalysisForBoard(board: BoardState, turn: Side) {

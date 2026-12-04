@@ -265,7 +265,6 @@ class AnalysisCardView(
                     currentConfig = currentConfig.copy(prioritizeBottomSide = pair.first)
                     activeTurnOverride = pair.second
                     highlightControls()
-                    onConfigChanged(currentConfig)
                     onTurnOverride(pair.second)
                 }
             }

@@ -157,12 +157,14 @@ class StockfishEngine(private val binaryPath: String) {
                 process = null
                 reader = null
                 writer = null
+                lastAppliedElo = -1
             }
         }
     }
 
     private fun ensureStarted() {
         if (process != null && process!!.isAlive) return
+        lastAppliedElo = -1
         val file = File(binaryPath)
         if (!file.exists()) {
             throw IllegalStateException("Stockfish binary not found at $binaryPath")

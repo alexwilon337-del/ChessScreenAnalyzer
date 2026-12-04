@@ -39,6 +39,7 @@ class TemplateBoardRecognizer : BoardRecognizer {
     }
 
     private fun ensureOneKingPerSide(squares: Array<Piece?>) {
+        if (squares.count { it != null } < 4) return
         for (side in listOf(Side.WHITE, Side.BLACK)) {
             val kingIndices = squares.indices.filter { squares[it]?.side == side && squares[it]?.type == PieceType.KING }
             if (kingIndices.isEmpty()) {

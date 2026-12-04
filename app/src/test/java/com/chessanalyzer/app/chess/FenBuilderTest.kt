@@ -78,4 +78,14 @@ class FenBuilderTest {
         val missingKings = BoardState(emptySquares(), Side.WHITE)
         org.junit.Assert.assertFalse(FenBuilder.isValidPosition(missingKings))
     }
+
+    @Test
+    fun isValidPosition_rejectsPawnsOnBackRank() {
+        val s = emptySquares()
+        s[0 * 8 + 4] = Piece(Side.BLACK, PieceType.KING)
+        s[7 * 8 + 4] = Piece(Side.WHITE, PieceType.KING)
+        s[0 * 8 + 0] = Piece(Side.WHITE, PieceType.PAWN) // illegal pawn on rank 8
+        val invalid = BoardState(s, Side.WHITE)
+        org.junit.Assert.assertFalse(FenBuilder.isValidPosition(invalid))
+    }
 }
