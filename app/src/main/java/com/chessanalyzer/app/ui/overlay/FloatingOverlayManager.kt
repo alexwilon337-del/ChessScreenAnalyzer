@@ -63,10 +63,12 @@ class FloatingOverlayManager(
 
     fun hide() {
         mainHandler.post {
-            bubbleView?.let { wm.removeView(it) }
-            arrowView?.let { wm.removeView(it) }
-            cardView?.let { wm.removeView(it) }
-            calibrationView?.let { wm.removeView(it) }
+            listOfNotNull(bubbleView, arrowView, cardView, calibrationView).forEach { v ->
+                try {
+                    wm.removeView(v)
+                } catch (_: Exception) {
+                }
+            }
             bubbleView = null
             arrowView = null
             cardView = null
@@ -107,12 +109,12 @@ class FloatingOverlayManager(
                 context = themedContext,
                 initialRect = currentRect,
                 onConfirm = { confirmed ->
-                    calibrationView?.let { wm.removeView(it) }
+                    calibrationView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
                     calibrationView = null
                     onConfirm(confirmed)
                 },
                 onCancel = {
-                    calibrationView?.let { wm.removeView(it) }
+                    calibrationView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
                     calibrationView = null
                 }
             )
@@ -120,7 +122,9 @@ class FloatingOverlayManager(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES

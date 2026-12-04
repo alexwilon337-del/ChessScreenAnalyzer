@@ -112,7 +112,8 @@ class CalibrationFrameView(
                 lastY = event.rawY
                 if (resizing) {
                     val delta = (dx + dy) / 2
-                    val newSize = max(240, min(width - frameRect.left, frameRect.width() + delta))
+                    val maxAllowed = min(width - frameRect.left, height - frameRect.top)
+                    val newSize = max(240, min(maxAllowed, frameRect.width() + delta))
                     frameRect.right = frameRect.left + newSize
                     frameRect.bottom = frameRect.top + newSize
                 } else {

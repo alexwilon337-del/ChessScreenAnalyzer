@@ -155,6 +155,9 @@ class ScreenCaptureService : Service() {
             },
             onConfigChanged = { newConfig ->
                 config = newConfig
+                if (newConfig.prioritizeBottomSide) {
+                    turnOverride = null
+                }
                 triggerSingleScan()
             },
             onSelectOpening = { entry ->

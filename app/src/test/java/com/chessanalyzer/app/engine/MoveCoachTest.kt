@@ -29,4 +29,13 @@ class MoveCoachTest {
         assertTrue(accPerfect > 95.0)
         assertTrue(accBlunder < 75.0)
     }
+
+    @Test
+    fun explainMove_doesNotClaimCheckWhenBlockedByPawn() {
+        // White Rook moves e1->e2, blocked by White Pawn on e4 from Black King on e8
+        val fen = "4k3/8/8/8/4P3/8/8/4R2K w - - 0 1"
+        val move = CandidateMove("e1e2", 40, null, 50, listOf("e1e2"), "Tối ưu")
+        val note = MoveCoach.explainBestMove(fen, move)
+        org.junit.Assert.assertFalse(note.contains("Chiếu Vua"))
+    }
 }

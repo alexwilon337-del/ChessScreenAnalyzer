@@ -52,9 +52,9 @@ object MoveCoach {
             reasons.add("!! Thí ${mover.type.symbolVi} tạo thế thắng")
         }
 
-        // Check if destination attacks enemy king
+        // Check if destination attacks enemy king without obstruction
         val enemyKing = findKing(grid, turn.opposite())
-        if (enemyKing != null && attacksSquareSimple(mover.type, toRank, toFile, enemyKing.first, enemyKing.second)) {
+        if (enemyKing != null && attacksSquareClear(grid, mover.type, toRank, toFile, enemyKing.first, enemyKing.second)) {
             reasons.add("Chiếu Vua đối thủ")
         }
 
@@ -101,15 +101,35 @@ object MoveCoach {
         return null
     }
 
-    private fun attacksSquareSimple(type: PieceType, r: Int, f: Int, kr: Int, kf: Int): Boolean {
+    private fun attacksSquareClear(
+        grid: Array<Array<Piece?>>,
+        type: PieceType,
+        r: Int,
+        f: Int,
+        kr: Int,
+        kf: Int
+    ): Boolean {
         val dr = kotlin.math.abs(kr - r)
         val df = kotlin.math.abs(kf - f)
-        return when (type) {
-            PieceType.KNIGHT -> (dr == 2 && df == 1) || (dr == 1 && df == 2)
+        if (type == PieceType.KNIGHT) {
+            return (dr == 2 && df == 1) || (dr == 1 && df == 2)
+        }
+        val canSlide = when (type) {
             PieceType.BISHOP -> dr == df && dr > 0
             PieceType.ROOK -> (dr == 0 || df == 0) && (dr + df > 0)
             PieceType.QUEEN -> (dr == df || dr == 0 || df == 0) && (dr + df > 0)
             else -> false
         }
+        if (!canSlide) return false
+        val stepR = (kr - r).coerceIn(-1, 1)
+        val stepF = (kf - f).coerceIn(-1, 1)
+        var cr = r + stepR
+        var cf = f + stepF
+        while (cr != kr || cf != kf) {
+            if (grid[cr][cf] != null) return false
+            cr += stepR
+            cf += stepF
+        }
+        return true
     }
 }
