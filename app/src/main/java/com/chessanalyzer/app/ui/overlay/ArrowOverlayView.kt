@@ -94,6 +94,9 @@ class ArrowOverlayView(context: Context) : View(context) {
         isFakeBoldText = true
     }
 
+    fun hasActiveDrawings(): Boolean =
+        candidates.isNotEmpty() || threatMove != null || blunder != null
+
     fun updateArrows(
         boardRect: Rect,
         bottomSide: Side,
@@ -113,10 +116,16 @@ class ArrowOverlayView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        if (width < 40 || height < 40) return
+        if (boardRect.width() < 40 || boardRect.height() < 40) return
 
         if (showBorder) {
-            canvas.drawRect(2f, 2f, width - 2f, height - 2f, borderHintPaint)
+            canvas.drawRect(
+                boardRect.left + 2f,
+                boardRect.top + 2f,
+                boardRect.right - 2f,
+                boardRect.bottom - 2f,
+                borderHintPaint
+            )
         }
 
         // Highlight best move origin & destination squares
@@ -160,7 +169,8 @@ class ArrowOverlayView(context: Context) : View(context) {
         val fromCenter = squareCenter(uci.substring(0, 2)) ?: return
         val toCenter = squareCenter(uci.substring(2, 4)) ?: return
 
-        val cellW = width / 8f
+        val cellW = boardRect.width() / 8f
+        badgeTextPaint.textSize = (cellW * 0.22f).coerceIn(20f, 30f)
         val angle = atan2((toCenter.y - fromCenter.y).toDouble(), (toCenter.x - fromCenter.x).toDouble())
         val cosA = cos(angle).toFloat()
         val sinA = sin(angle).toFloat()
@@ -209,10 +219,10 @@ class ArrowOverlayView(context: Context) : View(context) {
 
         val screenCol = if (bottomSide == Side.WHITE) file else 7 - file
         val screenRow = if (bottomSide == Side.WHITE) 7 - rank else rank
-        val cellW = width / 8f
-        val cellH = height / 8f
-        val l = screenCol * cellW
-        val t = screenRow * cellH
+        val cellW = boardRect.width() / 8f
+        val cellH = boardRect.height() / 8f
+        val l = boardRect.left + screenCol * cellW
+        val t = boardRect.top + screenRow * cellH
         return RectF(l, t, l + cellW, t + cellH)
     }
 

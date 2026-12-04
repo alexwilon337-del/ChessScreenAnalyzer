@@ -129,6 +129,16 @@ class ScreenCaptureService : Service() {
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        val wm = getSystemService(WINDOW_SERVICE) as android.view.WindowManager
+        val (screenW, screenH) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val b = wm.maximumWindowMetrics.bounds
+            b.width() to b.height()
+        } else {
+            val m = resources.displayMetrics
+            m.widthPixels to m.heightPixels
+        }
+        val defaultTop = (screenH * 0.18).toInt()
+        boardRect = Rect(0, defaultTop, screenW, (defaultTop + screenW).coerceAtMost(screenH))
         val stockfishPath = "${applicationInfo.nativeLibraryDir}/libstockfish.so"
         engine = StockfishEngine(stockfishPath)
         openingBook = OpeningBook(assets.open("eco_openings.json"))
@@ -224,6 +234,7 @@ class ScreenCaptureService : Service() {
 
         if (resultCode != -1 && data != null) {
             try {
+                releaseCaptureResources()
                 val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 mediaProjection = mgr.getMediaProjection(resultCode, data)
                 mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
@@ -239,14 +250,16 @@ class ScreenCaptureService : Service() {
                         isScanning = false,
                         statusText = "Lỗi chụp màn hình: ${e.message}. Bạn vẫn có thể chọn khai cuộc ở tab Khai cuộc."
                     ),
-                    boardRect
+                    Rect(boardRect)
                 )
             }
-        } else {
+        } else if (mediaProjection == null) {
             // Opened without MediaProjection -> run starting position demo
             allOpenings.firstOrNull()?.let { startEntry ->
                 analyzeSelectedOpening(startEntry)
             }
+        } else {
+            triggerSingleScan()
         }
 
         return START_NOT_STICKY
@@ -262,11 +275,18 @@ class ScreenCaptureService : Service() {
         lastBoardSnap = null
         overlayManager.hide()
         engine.close()
+        releaseCaptureResources()
+        super.onDestroy()
+    }
+
+    private fun releaseCaptureResources() {
         virtualDisplay?.release()
+        virtualDisplay = null
         imageReader?.close()
+        imageReader = null
         mediaProjection?.unregisterCallback(projectionCallback)
         mediaProjection?.stop()
-        super.onDestroy()
+        mediaProjection = null
     }
 
     private fun setupVirtualDisplay() {
@@ -303,14 +323,34 @@ class ScreenCaptureService : Service() {
                         }
                         val gray64 = downsampleGray64(bmp)
                         if (diffDetector.shouldTriggerScan(gray64)) {
-                            launchAnalysis(bmp)
+                            val clean = if (overlayManager.hasVisibleArrows()) {
+                                val captured = captureCleanBoardBitmap()
+                                if (captured != null) {
+                                    bmp.recycle()
+                                    val cleanCopy = captured.copy(Bitmap.Config.ARGB_8888, false)
+                                    synchronized(snapLock) {
+                                        lastBoardSnap?.recycle()
+                                        lastBoardSnap = cleanCopy
+                                    }
+                                    captured
+                                } else {
+                                    bmp
+                                }
+                            } else {
+                                bmp
+                            }
+                            launchAnalysis(clean)
                         } else {
                             bmp.recycle()
                         }
                     } else if (diffDetector.consumePendingOnIdle()) {
                         // Screen settled with no new frame pushed by VirtualDisplay
-                        val snap = synchronized(snapLock) {
-                            lastBoardSnap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
+                        val snap = if (overlayManager.hasVisibleArrows()) {
+                            captureCleanBoardBitmap()
+                        } else {
+                            synchronized(snapLock) {
+                                lastBoardSnap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
+                            }
                         }
                         snap?.let { launchAnalysis(it) }
                     }
@@ -340,10 +380,10 @@ class ScreenCaptureService : Service() {
                 isScanning = autoScanEnabled,
                 statusText = "Đang quét lại bàn cờ..."
             ),
-            boardRect
+            Rect(boardRect)
         )
         analysisJob = scope.launch {
-            val fresh = captureBoardBitmap()
+            val fresh = captureCleanBoardBitmap() ?: captureBoardBitmap()
             if (fresh != null) {
                 val copy = fresh.copy(Bitmap.Config.ARGB_8888, false)
                 synchronized(snapLock) {
@@ -388,12 +428,9 @@ class ScreenCaptureService : Service() {
                         isScanning = autoScanEnabled,
                         statusText = "Chưa thấy bàn cờ hợp lệ trong khung — Bấm 'Khung' để kéo ô vuông khớp đúng 64 ô bàn cờ."
                     ),
-                    boardRect
+                    Rect(boardRect)
                 )
                 return
-            }
-            if (bottomSideOverride == null) {
-                bottomSideOverride = board.bottomSide
             }
             val turn = turnOverride ?: FenBuilder.inferTurn(prevBoard, board, lastTurn)
             prevBoard = board
@@ -417,7 +454,7 @@ class ScreenCaptureService : Service() {
         analysisJob = scope.launch {
             try {
                 val fen = "${entry.key} - - 0 1"
-                val primaryAnalysis = engine.analyze(fen, config, bottomSideOverride ?: Side.WHITE)
+                val primaryAnalysis = engine.analyze(fen, config, bottomSideOverride ?: config.targetSide)
                 val coachNote = primaryAnalysis.candidates.firstOrNull()?.let { best ->
                     MoveCoach.explainBestMove(fen, best)
                 }.orEmpty()
@@ -507,7 +544,20 @@ class ScreenCaptureService : Service() {
             isScanning = autoScanEnabled,
             statusText = if (autoScanEnabled) "Đang quét liên tục" else "Tạm dừng"
         )
-        overlayManager.updateState(baseState, boardRect)
+        val rectSnap = Rect(boardRect)
+        overlayManager.updateState(baseState, rectSnap)
+
+        // Rebase diffDetector once the new arrows are composited on screen so our own overlay never re-triggers a scan
+        scope.launch {
+            delay(150)
+            captureBoardBitmap()?.let { postArrow ->
+                try {
+                    diffDetector.rebaseReference(downsampleGray64(postArrow))
+                } finally {
+                    postArrow.recycle()
+                }
+            }
+        }
 
         // Enrich asynchronously with opponent threat, Cloud Eval, and Tablebase
         val opponentAnalysis = if (config.analyzeBothSides) {
@@ -530,7 +580,7 @@ class ScreenCaptureService : Service() {
                 cloudEvalCp = cloudEval?.first,
                 cloudBestMove = cloudEval?.second
             ),
-            boardRect
+            Rect(boardRect)
         )
     }
 
@@ -548,8 +598,25 @@ class ScreenCaptureService : Service() {
                     isScanning = false,
                     statusText = "Đã tắt phân tích — Bấm nút BẬT ở trên để quét lại."
                 ),
-                boardRect
+                Rect(boardRect)
             )
+        }
+    }
+
+    private suspend fun captureCleanBoardBitmap(): Bitmap? {
+        val hidArrows = overlayManager.setArrowsTemporarilyHidden(true)
+        if (hidArrows) {
+            delay(65)
+            // Flush one buffered pre-hide frame if present
+            imageReader?.acquireLatestImage()?.close()
+            delay(30)
+        }
+        return try {
+            captureBoardBitmap()
+        } finally {
+            if (hidArrows) {
+                overlayManager.setArrowsTemporarilyHidden(false)
+            }
         }
     }
 
@@ -573,12 +640,13 @@ class ScreenCaptureService : Service() {
                         boardRect = detected
                     }
                 }
+                val rectSnap = Rect(boardRect)
                 val maxW = img.width.coerceAtMost(fullBmp.width)
                 val maxH = img.height.coerceAtMost(fullBmp.height)
-                val safeLeft = boardRect.left.coerceIn(0, (maxW - 8).coerceAtLeast(0))
-                val safeTop = boardRect.top.coerceIn(0, (maxH - 8).coerceAtLeast(0))
-                val safeWidth = boardRect.width().coerceIn(8, (maxW - safeLeft).coerceAtLeast(1))
-                val safeHeight = boardRect.height().coerceIn(8, (maxH - safeTop).coerceAtLeast(1))
+                val safeLeft = rectSnap.left.coerceIn(0, (maxW - 8).coerceAtLeast(0))
+                val safeTop = rectSnap.top.coerceIn(0, (maxH - 8).coerceAtLeast(0))
+                val safeWidth = rectSnap.width().coerceIn(8, (maxW - safeLeft).coerceAtLeast(1))
+                val safeHeight = rectSnap.height().coerceIn(8, (maxH - safeTop).coerceAtLeast(1))
                 Bitmap.createBitmap(fullBmp, safeLeft, safeTop, safeWidth, safeHeight)
             } finally {
                 fullBmp.recycle()

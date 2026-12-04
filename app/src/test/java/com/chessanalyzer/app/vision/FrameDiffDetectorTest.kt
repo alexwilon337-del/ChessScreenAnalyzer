@@ -45,4 +45,20 @@ class FrameDiffDetectorTest {
         assertTrue(detector.consumePendingOnIdle())
         assertFalse(detector.consumePendingOnIdle())
     }
+
+    @Test
+    fun rebaseReference_preventsRetriggerAfterOverlayRedraw() {
+        val detector = FrameDiffDetector(diffThreshold = 0.03)
+        val boardOnly = IntArray(64 * 64) { 60 }
+        detector.shouldTriggerScan(boardOnly)
+        assertTrue(detector.shouldTriggerScan(boardOnly))
+
+        // Arrows get drawn onto the screen -> frame looks slightly different from boardOnly
+        val boardWithArrows = IntArray(64 * 64) { idx -> if (idx % 16 == 0) 220 else 60 }
+        detector.rebaseReference(boardWithArrows)
+
+        // Subsequent frames matching boardWithArrows should NOT re-trigger scan!
+        assertFalse(detector.shouldTriggerScan(boardWithArrows))
+        assertFalse(detector.shouldTriggerScan(boardWithArrows))
+    }
 }

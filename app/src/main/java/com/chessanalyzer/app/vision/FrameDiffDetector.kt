@@ -18,6 +18,11 @@ class FrameDiffDetector(
         pendingFrame = null
     }
 
+    fun rebaseReference(current64x64: IntArray) {
+        lastAnalyzedFrame = current64x64.copyOf()
+        pendingFrame = null
+    }
+
     fun consumePendingOnIdle(): Boolean {
         val pending = pendingFrame ?: return false
         lastAnalyzedFrame = pending

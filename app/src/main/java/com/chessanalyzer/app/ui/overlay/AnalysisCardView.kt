@@ -700,18 +700,28 @@ class AnalysisCardView(
 
     fun render(state: LiveAnalysisState) {
         post {
+            scanBadgeBtn.text = if (state.isScanning) "● Quét" else "❚❚ Dừng"
+            scanBadgeBtn.setTextColor(Color.parseColor(if (state.isScanning) "#86EFAC" else "#FDE68A"))
+            analysisToggleBtn.text = if (state.isScanning) "● Phân tích trực tiếp: ĐANG BẬT" else "❚❚ Phân tích trực tiếp: ĐANG TẮT"
+            analysisToggleBtn.background = pillBg(
+                if (state.isScanning) Color.argb(130, 34, 197, 94) else Color.argb(90, 239, 68, 68),
+                24f
+            )
             val primary = state.primaryAnalysis
             if (primary != null) {
                 latestFen = primary.fen
                 val clamped = primary.evalCp.coerceIn(-800, 800)
                 evalBar.progress = ((clamped + 800) * 100 / 1600)
 
-                primary.wdl?.let { wdl ->
+                val wdl = primary.wdl
+                if (wdl != null) {
                     (wdlWinBar.layoutParams as LayoutParams).weight = wdl.winPct.coerceAtLeast(1).toFloat()
                     (wdlDrawBar.layoutParams as LayoutParams).weight = wdl.drawPct.coerceAtLeast(1).toFloat()
                     (wdlLossBar.layoutParams as LayoutParams).weight = wdl.lossPct.coerceAtLeast(1).toFloat()
                     wdlWinBar.requestLayout()
                     wdlTextView.text = "Thắng ${wdl.winPct}% • Hòa ${wdl.drawPct}% • Thua ${wdl.lossPct}%"
+                } else {
+                    wdlTextView.text = "Thắng --% • Hòa --% • Thua --%"
                 }
 
                 val npsStr = if (primary.nps >= 1000) "${primary.nps / 1000}k nps" else "${primary.nps} nps"
@@ -744,6 +754,15 @@ class AnalysisCardView(
                     "Bẫy dễ thua: ${it.reasonVi}"
                 } ?: ""
             } else {
+                latestFen = ""
+                evalBar.progress = 50
+                wdlTextView.text = "Thắng --% • Hòa --% • Thua --%"
+                telemetryView.text = "SF17 NNUE"
+                moveQualityView.text = ""
+                coachView.text = ""
+                coachView.visibility = View.GONE
+                tablebaseView.text = ""
+                tablebaseView.visibility = View.GONE
                 summaryView.text = state.statusText
                 candidatesView.text = ""
                 blunderView.text = ""

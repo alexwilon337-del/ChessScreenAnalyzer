@@ -29,7 +29,7 @@ class TemplateBoardRecognizer : BoardRecognizer {
                 val y0 = (row * cellH).toInt()
                 val w = cellW.toInt().coerceAtLeast(8)
                 val h = cellH.toInt().coerceAtLeast(8)
-                var piece = classifyCell(boardBitmap, x0, y0, w, h)
+                var piece = classifyCell(boardBitmap, x0, y0, w, h, row)
                 if (piece != null && piece.type == PieceType.PAWN && (row == 0 || row == 7)) {
                     piece = Piece(piece.side, PieceType.BISHOP)
                 }
@@ -74,22 +74,38 @@ class TemplateBoardRecognizer : BoardRecognizer {
         }
     }
 
-    private fun classifyCell(bmp: Bitmap, x0: Int, y0: Int, w: Int, h: Int): Piece? {
-        // Sample 3 extreme corners and take per-channel median to ignore 1 outlier/shadow/border
-        val c1 = bmp.getPixel((x0 + 3).coerceIn(0, bmp.width - 1), (y0 + 3).coerceIn(0, bmp.height - 1))
-        val c2 = bmp.getPixel((x0 + w - 4).coerceIn(0, bmp.width - 1), (y0 + 3).coerceIn(0, bmp.height - 1))
-        val c3 = bmp.getPixel((x0 + w - 4).coerceIn(0, bmp.width - 1), (y0 + h - 4).coerceIn(0, bmp.height - 1))
-        val bgR = median3(Color.red(c1), Color.red(c2), Color.red(c3)).toDouble()
-        val bgG = median3(Color.green(c1), Color.green(c2), Color.green(c3)).toDouble()
-        val bgB = median3(Color.blue(c1), Color.blue(c2), Color.blue(c3)).toDouble()
+    private fun classifyCell(bmp: Bitmap, x0: Int, y0: Int, w: Int, h: Int, row: Int): Piece? {
+        // Sample 5 piece-free mid-margin points inside the square (avoids rank 1..8 and file a..h corner labels)
+        val pts = arrayOf(
+            0.08f to 0.30f,
+            0.92f to 0.30f,
+            0.08f to 0.66f,
+            0.92f to 0.66f,
+            0.50f to 0.94f
+        )
+        val rs = IntArray(pts.size)
+        val gs = IntArray(pts.size)
+        val bs = IntArray(pts.size)
+        for (i in pts.indices) {
+            val sx = (x0 + w * pts[i].first).toInt().coerceIn(0, bmp.width - 1)
+            val sy = (y0 + h * pts[i].second).toInt().coerceIn(0, bmp.height - 1)
+            val c = bmp.getPixel(sx, sy)
+            rs[i] = Color.red(c)
+            gs[i] = Color.green(c)
+            bs[i] = Color.blue(c)
+        }
+        val bgR = medianOf(rs).toDouble()
+        val bgG = medianOf(gs).toDouble()
+        val bgB = medianOf(bs).toDouble()
 
         val grid = 16
         val fgMask = BooleanArray(grid * grid)
         var fgCount = 0
         var brightCount = 0
+        var centerCount = 0
 
-        val padX = (w * 0.18).toInt()
-        val padY = (h * 0.18).toInt()
+        val padX = (w * 0.14).toInt()
+        val padY = (h * 0.12).toInt()
         val innerW = (w - 2 * padX).coerceAtLeast(1)
         val innerH = (h - 2 * padY).coerceAtLeast(1)
 
@@ -99,63 +115,76 @@ class TemplateBoardRecognizer : BoardRecognizer {
                 val px = (x0 + padX + gx * innerW / grid).coerceIn(0, bmp.width - 1)
                 val c = bmp.getPixel(px, py)
                 val dist = abs(Color.red(c) - bgR) + abs(Color.green(c) - bgG) + abs(Color.blue(c) - bgB)
-                if (dist > 40.0) {
+                if (dist > 42.0) {
                     fgMask[gy * grid + gx] = true
                     fgCount++
+                    if (gx in 6..9) centerCount++
                     val lum = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
                     if (lum > 185.0) brightCount++
                 }
             }
         }
 
+        return classifyMaskFeatures(fgMask, fgCount, brightCount, centerCount, row)
+    }
+
+    internal fun classifyMaskFeatures(
+        fgMask: BooleanArray,
+        fgCount: Int,
+        brightCount: Int,
+        centerCount: Int,
+        row: Int
+    ): Piece? {
+        val grid = 16
         val fillRatio = fgCount.toDouble() / (grid * grid)
-        if (fillRatio < 0.10) return null
+        if (fillRatio < 0.16 || centerCount < 16) return null
 
-        val side = if (brightCount >= (fgCount * 0.18).coerceAtLeast(3.0)) Side.WHITE else Side.BLACK
+        val side = if (brightCount >= (fgCount * 0.18).coerceAtLeast(4.0)) Side.WHITE else Side.BLACK
 
-        var topFill = 0
-        var midFill = 0
-        var botFill = 0
+        val rowCounts = IntArray(grid)
         var topWidth = 0
-        var asymCount = 0
-
         for (gy in 0 until grid) {
-            var rowCount = 0
             var minX = grid
             var maxX = -1
             for (gx in 0 until grid) {
                 if (fgMask[gy * grid + gx]) {
-                    rowCount++
+                    rowCounts[gy]++
                     if (gx < minX) minX = gx
                     if (gx > maxX) maxX = gx
                 }
-                if (gx < grid / 2 && fgMask[gy * grid + gx] != fgMask[gy * grid + (grid - 1 - gx)]) {
-                    asymCount++
-                }
             }
-            if (gy in 1..3 && maxX >= minX) {
+            if (gy <= 3 && maxX >= minX) {
                 topWidth = maxOf(topWidth, maxX - minX + 1)
-            }
-            when {
-                gy < 5 -> topFill += rowCount
-                gy < 11 -> midFill += rowCount
-                else -> botFill += rowCount
             }
         }
 
-        val asymRatio = asymCount.toDouble() / (grid * grid / 2)
+        val r02 = rowCounts[0] + rowCounts[1] + rowCounts[2]
+        val r23 = rowCounts[2] + rowCounts[3]
+        val r36 = rowCounts[3] + rowCounts[4] + rowCounts[5] + rowCounts[6]
+        val r56 = rowCounts[5] + rowCounts[6]
+        var r0Outer = 0
+        for (gx in 0 until grid) {
+            if ((fgMask[gx] || fgMask[grid + gx]) && (gx <= 4 || gx >= 11)) {
+                r0Outer++
+            }
+        }
+
         val type = when {
-            fillRatio < 0.24 && topFill < 18 -> PieceType.PAWN
-            asymRatio > 0.26 && fillRatio in 0.22..0.46 -> PieceType.KNIGHT
-            topFill >= 22 && botFill >= 34 && topWidth >= 9 -> PieceType.QUEEN
-            topFill >= 20 && botFill >= 32 && fillRatio >= 0.34 -> PieceType.KING
-            topFill >= 18 && midFill >= 20 && topWidth >= 8 -> PieceType.ROOK
-            else -> PieceType.BISHOP
+            fillRatio < 0.46 && r02 <= 10 -> if (row == 0 || row == 7) PieceType.BISHOP else PieceType.PAWN
+            fillRatio < 0.58 && topWidth <= 8 && r23 <= 12 -> PieceType.BISHOP
+            r02 >= 12 && topWidth >= 10 && r23 >= 16 && r56 <= 23 && fillRatio < 0.65 -> PieceType.ROOK
+            fillRatio < 0.69 && r0Outer <= 2 && r56 <= 28 && r02 <= 20 -> PieceType.KNIGHT
+            r0Outer >= 3 && r02 >= 20 && topWidth >= 13 -> PieceType.QUEEN
+            r56 >= 29 || r36 >= 50 -> PieceType.KING
+            else -> PieceType.QUEEN
         }
 
         return Piece(side, type)
     }
 
-    private fun median3(a: Int, b: Int, c: Int): Int =
-        maxOf(minOf(a, b), minOf(maxOf(a, b), c))
+    private fun medianOf(values: IntArray): Int {
+        val sorted = values.copyOf()
+        sorted.sort()
+        return sorted[sorted.size / 2]
+    }
 }

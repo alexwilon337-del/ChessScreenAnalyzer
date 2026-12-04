@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.ContextThemeWrapper
@@ -14,6 +15,8 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 import android.widget.Toast
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import com.chessanalyzer.app.R
 import com.chessanalyzer.app.chess.Piece
 import com.chessanalyzer.app.chess.Side
@@ -52,7 +55,14 @@ class FloatingOverlayManager(
         mainHandler.post {
             if (bubbleView != null) return@post
             try {
-                createArrowOverlay(Rect(60, 400, 1020, 1360))
+                val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    wm.maximumWindowMetrics.bounds
+                } else {
+                    val m = context.resources.displayMetrics
+                    Rect(0, 0, m.widthPixels, m.heightPixels)
+                }
+                val topDefault = (bounds.height() * 0.18).toInt()
+                createArrowOverlay(Rect(0, topDefault, bounds.width(), (topDefault + bounds.width()).coerceAtMost(bounds.height())))
                 createBubble()
                 createCard()
             } catch (e: Exception) {
@@ -92,21 +102,43 @@ class FloatingOverlayManager(
         }
     }
 
-    fun updateState(state: LiveAnalysisState, boardRect: Rect) {
+    fun hasVisibleArrows(): Boolean =
+        arrowView?.let { it.visibility == View.VISIBLE && it.hasActiveDrawings() } == true
+
+    fun setArrowsTemporarilyHidden(hidden: Boolean): Boolean {
+        val view = arrowView ?: return false
+        if (hidden && (!view.hasActiveDrawings() || view.visibility != View.VISIBLE)) return false
+        if (!hidden && view.visibility == View.VISIBLE) return false
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            view.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+            return true
+        }
+        val latch = CountDownLatch(1)
+        var changed = false
         mainHandler.post {
-            arrowParams?.let { p ->
-                if (p.x != boardRect.left || p.y != boardRect.top || p.width != boardRect.width() || p.height != boardRect.height()) {
-                    p.x = boardRect.left
-                    p.y = boardRect.top
-                    p.width = boardRect.width()
-                    p.height = boardRect.height()
-                    arrowView?.let { try { wm.updateViewLayout(it, p) } catch (_: Exception) {} }
+            val v = arrowView
+            if (v != null) {
+                if (hidden && v.visibility == View.VISIBLE && v.hasActiveDrawings()) {
+                    v.visibility = View.INVISIBLE
+                    changed = true
+                } else if (!hidden && v.visibility != View.VISIBLE) {
+                    v.visibility = View.VISIBLE
+                    changed = true
                 }
             }
+            latch.countDown()
+        }
+        latch.await(80, TimeUnit.MILLISECONDS)
+        return changed
+    }
+
+    fun updateState(state: LiveAnalysisState, boardRect: Rect) {
+        val rectCopy = Rect(boardRect)
+        mainHandler.post {
             val bottomSide = state.boardState?.bottomSide ?: Side.WHITE
             val primary = state.primaryAnalysis
             val threat = state.opponentAnalysis?.candidates?.firstOrNull()
-            arrowView?.updateArrows(boardRect, bottomSide, primary?.candidates.orEmpty(), threat, primary?.blunder, state.isScanning)
+            arrowView?.updateArrows(rectCopy, bottomSide, primary?.candidates.orEmpty(), threat, primary?.blunder, state.isScanning && primary != null)
             cardView?.render(state)
         }
     }
@@ -137,6 +169,9 @@ class FloatingOverlayManager(
                 PixelFormat.TRANSLUCENT
             ).apply {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    fitInsetsTypes = 0
+                }
             }
             wm.addView(view, params)
             calibrationView = view
@@ -144,21 +179,27 @@ class FloatingOverlayManager(
     }
 
     private fun createArrowOverlay(rect: Rect) {
-        val view = ArrowOverlayView(context)
+        val view = ArrowOverlayView(context).apply {
+            updateArrows(rect, Side.WHITE, emptyList(), null, null, showBorder = false)
+        }
         val params = WindowManager.LayoutParams(
-            rect.width().coerceAtLeast(100),
-            rect.height().coerceAtLeast(100),
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = rect.left
-            y = rect.top
-            alpha = 0.78f
+            x = 0
+            y = 0
+            alpha = 0.82f
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                fitInsetsTypes = 0
+            }
         }
         wm.addView(view, params)
         arrowView = view
@@ -189,7 +230,7 @@ class FloatingOverlayManager(
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             x = 0
-            y = (context.resources.displayMetrics.heightPixels * 0.42).toInt()
+            y = (context.resources.displayMetrics.heightPixels * 0.68).toInt()
         }
 
         var downY = 0f
@@ -233,7 +274,7 @@ class FloatingOverlayManager(
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (metrics.widthPixels - cardWidth) / 2
-            y = 120
+            y = (metrics.heightPixels * 0.64).toInt().coerceIn(120, (metrics.heightPixels - 420).coerceAtLeast(120))
         }
 
         lateinit var card: AnalysisCardView
