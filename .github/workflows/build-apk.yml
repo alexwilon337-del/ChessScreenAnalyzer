@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.18.apk
-          if gh release view v1.2.18 >/dev/null 2>&1; then
-            gh release upload v1.2.18 ChessScreenAnalyzer-v1.2.18.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.19.apk
+          if gh release view v1.2.19 >/dev/null 2>&1; then
+            gh release upload v1.2.19 ChessScreenAnalyzer-v1.2.19.apk --clobber
           else
-            gh release create v1.2.18 ChessScreenAnalyzer-v1.2.18.apk \
-              --title "ChessScreenAnalyzer v1.2.18 (Green Square Grid Highlights & Continuous Move Tracking)" \
-              --notes "Replace arrows with clean green highlighted squares showing move probability (%), fix captureCleanBoardBitmap dropping clean frames on static screens, fix per-square diff sensitivity so single Pawn moves trigger next-move analysis reliably, fix CancellationException wiping UI when switching to Black/rescanning, guard Stockfish cancelCurrentSearch with isSearching, and keep lastBoardSnap overlay-free."
+            gh release create v1.2.19 ChessScreenAnalyzer-v1.2.19.apk \
+              --title "ChessScreenAnalyzer v1.2.19 (Full Stability, Padded Board, Non-Blocking Network & UI Polish)" \
+              --notes "Fix BoardAutoDetector top-tie alignment & add symmetric side-padding trim for native apps, make entire card header draggable with clean 2-row action bar, move Lichess network enrichment off scan loop + fix Black Cloud Eval POV sign, prevent FGS type downgrade on Android 14+, handle Stockfish IO errors cleanly, guard ImageReader OEM exceptions, fix card collapse/expand animation race, and enlarge CalibrationFrame touch targets."
           fi

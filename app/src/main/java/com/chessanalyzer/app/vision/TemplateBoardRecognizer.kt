@@ -43,7 +43,7 @@ class TemplateBoardRecognizer : BoardRecognizer {
     }
 
     private fun ensureOneKingPerSide(squares: Array<Piece?>) {
-        if (squares.count { it != null } < 4) return
+        if (squares.count { it != null } < 3) return
         for (side in listOf(Side.WHITE, Side.BLACK)) {
             val kingIndices = squares.indices.filter { squares[it]?.side == side && squares[it]?.type == PieceType.KING }
             if (kingIndices.isEmpty()) {
@@ -126,7 +126,7 @@ class TemplateBoardRecognizer : BoardRecognizer {
                     fgCount++
                     if (gx in 6..9) centerCount++
                     val lum = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
-                    if (lum > 185.0) brightCount++
+                    if (lum > 172.0) brightCount++
                 }
             }
         }

@@ -43,6 +43,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -50,6 +51,7 @@ import kotlinx.coroutines.launch
 
 data class LiveAnalysisState(
     val boardState: BoardState? = null,
+    val displayBottomSide: Side = Side.WHITE,
     val primaryAnalysis: PositionAnalysis? = null,
     val opponentAnalysis: PositionAnalysis? = null,
     val openingEntry: OpeningEntry? = null,
@@ -86,6 +88,7 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var scanJob: Job? = null
     private var analysisJob: Job? = null
+    private var enrichJob: Job? = null
 
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
@@ -215,7 +218,7 @@ class ScreenCaptureService : Service() {
         val notif = buildNotification()
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                val fgsType = if (resultCode != -1 && data != null) {
+                val fgsType = if ((resultCode != -1 && data != null) || mediaProjection != null) {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
                 } else {
                     ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -254,6 +257,8 @@ class ScreenCaptureService : Service() {
         if (resultCode != -1 && data != null) {
             try {
                 releaseCaptureResources()
+                autoScanEnabled = true
+                overlayManager.setScanningBadge(true)
                 prevBoard = null
                 bottomSideOverride = null
                 prevWinPct = null
@@ -295,6 +300,7 @@ class ScreenCaptureService : Service() {
     override fun onDestroy() {
         scanJob?.cancel()
         analysisJob?.cancel()
+        enrichJob?.cancel()
         scope.cancel()
         lastBoardSnap?.recycle()
         lastBoardSnap = null
@@ -451,10 +457,15 @@ class ScreenCaptureService : Service() {
                             )
                         }
                     } else {
+                        val msg = if (mediaProjection == null) {
+                            "Đang ở chế độ Mini UI (chưa bật quyền Quét màn hình) — mở app chọn 'Bật nút nổi & Quét màn hình' để quét trực tiếp."
+                        } else {
+                            "Chưa có khung hình từ màn hình — hãy mở bàn cờ lên hoặc bấm ⟳ để thử lại."
+                        }
                         overlayManager.updateState(
                             LiveAnalysisState(
-                                isScanning = autoScanEnabled,
-                                statusText = "Chưa có khung hình từ màn hình — hãy kiểm tra quyền Chụp màn hình hoặc mở bàn cờ lên."
+                                isScanning = autoScanEnabled && mediaProjection != null,
+                                statusText = msg
                             ),
                             Rect(boardRect)
                         )
@@ -501,17 +512,19 @@ class ScreenCaptureService : Service() {
         analysisJob = scope.launch {
             try {
                 val fen = "${entry.key} - - 0 1"
-                val primaryAnalysis = engine.analyze(fen, config, bottomSideOverride ?: config.targetSide)
+                val bottomSide = bottomSideOverride ?: config.targetSide
+                val primaryAnalysis = engine.analyze(fen, config, bottomSide)
                 val coachNote = primaryAnalysis.candidates.firstOrNull()?.let { best ->
                     MoveCoach.explainBestMove(fen, best)
                 }.orEmpty()
                 overlayManager.updateState(
                     LiveAnalysisState(
+                        displayBottomSide = bottomSide,
                         primaryAnalysis = primaryAnalysis,
                         openingEntry = entry,
                         coachNoteVi = coachNote,
                         winPctHistory = listOf(primaryAnalysis.winPct),
-                        isScanning = autoScanEnabled,
+                        isScanning = autoScanEnabled && mediaProjection != null,
                         statusText = "Đang xem khai cuộc: ${entry.nameVi}"
                     ),
                     Rect(boardRect)
@@ -553,16 +566,12 @@ class ScreenCaptureService : Service() {
     }
 
     private suspend fun runAnalysisForBoard(board: BoardState, turn: Side) {
+        enrichJob?.cancel()
         val primaryTurn = config.targetSide
         val primaryFen = FenBuilder.toFen(board, primaryTurn)
 
         var opening = openingBook.lookup(primaryFen)
-        if (opening != null && config.useLichessOnline && opening.nextMoves.isEmpty()) {
-            val masters = LichessApiClient.fetchMastersOpening(primaryFen)
-            if (masters.isNotEmpty()) {
-                opening = opening.copy(nextMoves = masters)
-            }
-        }
+            ?: openingBook.lookup(FenBuilder.toFen(board, turn))
 
         val primaryAnalysis = engine.analyze(primaryFen, config, config.targetSide)
 
@@ -592,6 +601,7 @@ class ScreenCaptureService : Service() {
         // Immediately draw primary suggestion squares & card without waiting for network or opponent search
         val baseState = LiveAnalysisState(
             boardState = board,
+            displayBottomSide = board.bottomSide,
             primaryAnalysis = primaryAnalysis,
             openingEntry = opening,
             lastMoveQuality = moveQuality,
@@ -606,29 +616,56 @@ class ScreenCaptureService : Service() {
         needsRebase = true
         overlayManager.updateState(baseState, rectSnap)
 
-        // Enrich asynchronously with opponent threat, Cloud Eval, and Tablebase
         val opponentAnalysis = if (config.analyzeBothSides) {
             val oppFen = FenBuilder.toFen(board, primaryTurn.opposite())
             engine.analyze(oppFen, config, config.targetSide)
         } else null
 
-        val cloudEval = if (config.useLichessOnline) {
-            LichessApiClient.fetchCloudEval(primaryFen)
-        } else null
+        if (opponentAnalysis != null) {
+            overlayManager.updateState(
+                baseState.copy(opponentAnalysis = opponentAnalysis),
+                Rect(boardRect)
+            )
+        }
 
-        val tablebase = if (config.useLichessOnline && MoveCoach.countPieces(primaryFen) <= 7) {
-            LichessApiClient.fetchTablebase(primaryFen)
-        } else null
+        // Run Lichess network enrichment off the critical scan loop so slow/offline internet never stalls moves
+        if (config.useLichessOnline) {
+            val snapshotBase = baseState.copy(opponentAnalysis = opponentAnalysis)
+            enrichJob = scope.launch {
+                try {
+                    val mastersDef = if (opening != null && opening!!.nextMoves.isEmpty()) {
+                        async { LichessApiClient.fetchMastersOpening(primaryFen) }
+                    } else null
+                    val cloudDef = async { LichessApiClient.fetchCloudEval(primaryFen) }
+                    val tbDef = if (MoveCoach.countPieces(primaryFen) <= 7) {
+                        async { LichessApiClient.fetchTablebase(primaryFen) }
+                    } else null
 
-        overlayManager.updateState(
-            baseState.copy(
-                opponentAnalysis = opponentAnalysis,
-                tablebaseSummaryVi = tablebase,
-                cloudEvalCp = cloudEval?.first,
-                cloudBestMove = cloudEval?.second
-            ),
-            Rect(boardRect)
-        )
+                    val masters = mastersDef?.await().orEmpty()
+                    val enrichedOpening = if (opening != null && masters.isNotEmpty()) {
+                        opening!!.copy(nextMoves = masters)
+                    } else opening
+                    val cloudRaw = cloudDef.await()
+                    val cloudEvalAdj = cloudRaw?.let { (cp, mv) ->
+                        val povCp = if (primaryTurn == Side.BLACK) -cp else cp
+                        povCp to mv
+                    }
+                    val tablebase = tbDef?.await()
+
+                    overlayManager.updateState(
+                        snapshotBase.copy(
+                            openingEntry = enrichedOpening,
+                            tablebaseSummaryVi = tablebase,
+                            cloudEvalCp = cloudEvalAdj?.first,
+                            cloudBestMove = cloudEvalAdj?.second
+                        ),
+                        Rect(boardRect)
+                    )
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                }
+            }
+        }
     }
 
     private fun toggleAutoScan() {
@@ -655,7 +692,10 @@ class ScreenCaptureService : Service() {
             return captureBoardBitmap()
         }
         // Drain any old dirty frame BEFORE hiding overlay so we capture the newly composited clean frame
-        imageReader?.acquireLatestImage()?.close()
+        try {
+            imageReader?.acquireLatestImage()?.close()
+        } catch (_: Exception) {
+        }
         val hidArrows = overlayManager.setArrowsTemporarilyHidden(true)
         return try {
             if (hidArrows) {
@@ -679,13 +719,17 @@ class ScreenCaptureService : Service() {
     }
 
     private fun captureBoardBitmap(): Bitmap? {
-        val img = imageReader?.acquireLatestImage() ?: return null
+        val img = try {
+            imageReader?.acquireLatestImage()
+        } catch (_: Exception) {
+            null
+        } ?: return null
         return try {
             val plane = img.planes[0]
             val buffer = plane.buffer
             val pixelStride = plane.pixelStride
             val rowStride = plane.rowStride
-            val rowPadding = rowStride - pixelStride * img.width
+            val rowPadding = (rowStride - pixelStride * img.width).coerceAtLeast(0)
             val fullBmp = Bitmap.createBitmap(
                 img.width + rowPadding / pixelStride,
                 img.height,
@@ -709,8 +753,13 @@ class ScreenCaptureService : Service() {
             } finally {
                 fullBmp.recycle()
             }
+        } catch (_: Exception) {
+            null
         } finally {
-            img.close()
+            try {
+                img.close()
+            } catch (_: Exception) {
+            }
         }
     }
 

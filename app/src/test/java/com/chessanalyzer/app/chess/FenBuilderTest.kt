@@ -77,6 +77,13 @@ class FenBuilderTest {
 
         val missingKings = BoardState(emptySquares(), Side.WHITE)
         org.junit.Assert.assertFalse(FenBuilder.isValidPosition(missingKings))
+
+        // Reject noisy non-board captures with impossible piece counts (>18 per side)
+        val noisy = emptySquares()
+        noisy[0] = Piece(Side.BLACK, PieceType.KING)
+        noisy[63] = Piece(Side.WHITE, PieceType.KING)
+        for (i in 1..20) noisy[i] = Piece(Side.WHITE, PieceType.PAWN)
+        org.junit.Assert.assertFalse(FenBuilder.isValidPosition(BoardState(noisy, Side.WHITE)))
     }
 
     @Test

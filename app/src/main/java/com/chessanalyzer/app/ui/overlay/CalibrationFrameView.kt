@@ -70,9 +70,10 @@ class CalibrationFrameView(
         }
         btnRow.addView(cancelBtn)
         btnRow.addView(confirmBtn)
+        val density = context.resources.displayMetrics.density
         val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            bottomMargin = 80
+            bottomMargin = (54 * density).toInt()
         }
         addView(btnRow, lp)
     }
@@ -102,7 +103,8 @@ class CalibrationFrameView(
                 lastY = event.rawY
                 val dx = event.rawX - frameRect.right
                 val dy = event.rawY - frameRect.bottom
-                resizing = (dx * dx + dy * dy) < 70f * 70f
+                val handleRadius = (36f * context.resources.displayMetrics.density).coerceAtLeast(70f)
+                resizing = (dx * dx + dy * dy) < handleRadius * handleRadius
                 return true
             }
             MotionEvent.ACTION_MOVE -> {

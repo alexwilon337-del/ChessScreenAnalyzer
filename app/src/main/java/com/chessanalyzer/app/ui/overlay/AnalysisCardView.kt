@@ -95,23 +95,23 @@ class AnalysisCardView(
         setPadding(24, 18, 24, 18)
         background = cardBg
 
-        // Top Bar (matches glassmorphic header: Icon + pill controls + collapse '>')
+        // Row 1: Draggable Glassmorphic Header Bar (Logo + Scan toggle + Manual Rescan + Collapse '>')
         val topBar = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
 
         val logoView = TextView(context).apply {
-            text = "♞"
-            textSize = 18f
+            text = "♞  ChessAI"
+            textSize = 14f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(14, 6, 14, 6)
+            setPadding(16, 8, 16, 8)
             background = pillBg(Color.argb(220, 15, 23, 42), 20f)
         }
         var dragLastX = 0f
         var dragLastY = 0f
-        logoView.setOnTouchListener { _, ev ->
+        val dragTouchListener = OnTouchListener { _, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     dragLastX = ev.rawX
@@ -131,39 +131,66 @@ class AnalysisCardView(
                 else -> false
             }
         }
+        logoView.setOnTouchListener(dragTouchListener)
+        topBar.setOnTouchListener(dragTouchListener)
 
         scanBadgeBtn.apply {
             text = "● Quét"
             textSize = 11f
             setTextColor(Color.parseColor("#86EFAC"))
-            background = pillBg(Color.argb(140, 255, 255, 255).let { Color.argb(45, 34, 197, 94) }, 32f)
+            background = pillBg(Color.argb(45, 34, 197, 94), 32f)
             setPadding(18, 8, 18, 8)
+            minWidth = 0
+            minimumWidth = 0
             minHeight = 0
             minimumHeight = 0
             setOnClickListener { onToggleScan() }
         }
         val scanNowBtn = makeHeaderPill("⟳") { onManualScan() }
-        val calibBtn = makeHeaderPill("Khung") { onRecalibrate() }
-        val flipBtn = makeHeaderPill("Xoay") { onFlipBottomSide() }
-        val fenBtn = makeHeaderPill("FEN") {
+        val collapseBtn = makeHeaderPill(">") { onCollapse() }
+
+        val spacer = View(context).apply {
+            layoutParams = LayoutParams(0, 1, 1f)
+            setOnTouchListener(dragTouchListener)
+        }
+        topBar.addView(logoView)
+        topBar.addView(marginWrap(scanBadgeBtn, left = 8))
+        topBar.addView(marginWrap(scanNowBtn, left = 6))
+        topBar.addView(spacer)
+        topBar.addView(marginWrap(collapseBtn, left = 6))
+        addView(topBar)
+
+        // Row 2: Compact Board Tools Row (Khung | Xoay | FEN) — prevents clipping on narrow screens
+        val toolsRow = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = 8
+            }
+        }
+        val calibBtn = makeHeaderPill("Khung bàn cờ") { onRecalibrate() }.apply {
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 4 }
+        }
+        val flipBtn = makeHeaderPill("Xoay bàn") { onFlipBottomSide() }.apply {
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = 4
+                marginEnd = 4
+            }
+        }
+        val fenBtn = makeHeaderPill("Chép FEN") {
             if (latestFen.isNotEmpty()) {
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("FEN", latestFen))
                 Toast.makeText(context, "Đã chép FEN", Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(context, "Chưa có thế cờ để chép", Toast.LENGTH_SHORT).show()
             }
+        }.apply {
+            layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = 4 }
         }
-        val collapseBtn = makeHeaderPill(">") { onCollapse() }
-
-        val spacer = View(context).apply { layoutParams = LayoutParams(0, 1, 1f) }
-        topBar.addView(logoView)
-        topBar.addView(marginWrap(scanBadgeBtn, left = 6))
-        topBar.addView(marginWrap(scanNowBtn, left = 4))
-        topBar.addView(spacer)
-        topBar.addView(marginWrap(fenBtn, left = 4))
-        topBar.addView(marginWrap(calibBtn, left = 4))
-        topBar.addView(marginWrap(flipBtn, left = 4))
-        topBar.addView(marginWrap(collapseBtn, left = 4))
-        addView(topBar)
+        toolsRow.addView(calibBtn)
+        toolsRow.addView(flipBtn)
+        toolsRow.addView(fenBtn)
+        addView(toolsRow)
 
         // Segmented Tab Bar (Phân tích | Khai cuộc | Cài đặt)
         val tabRow = LinearLayout(context).apply {

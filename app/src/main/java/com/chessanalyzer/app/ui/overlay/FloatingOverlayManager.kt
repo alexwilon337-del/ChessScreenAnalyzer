@@ -135,7 +135,7 @@ class FloatingOverlayManager(
     fun updateState(state: LiveAnalysisState, boardRect: Rect) {
         val rectCopy = Rect(boardRect)
         mainHandler.post {
-            val bottomSide = state.boardState?.bottomSide ?: Side.WHITE
+            val bottomSide = state.boardState?.bottomSide ?: state.displayBottomSide
             val primary = state.primaryAnalysis
             val threat = state.opponentAnalysis?.candidates?.firstOrNull()
             arrowView?.updateArrows(rectCopy, bottomSide, primary?.candidates.orEmpty(), threat, primary?.blunder, state.isScanning && primary != null)
@@ -314,6 +314,7 @@ class FloatingOverlayManager(
         }
         val card = cardView
         val tab = bubbleView
+        card?.animate()?.cancel()
         if (isExpanded) {
             tab?.visibility = View.GONE
             if (card != null) {
@@ -325,9 +326,11 @@ class FloatingOverlayManager(
             if (card != null) {
                 val targetX = card.width.takeIf { it > 0 }?.toFloat() ?: 600f
                 card.animate().translationX(targetX).setDuration(180).withEndAction {
-                    card.visibility = View.GONE
-                    card.translationX = 0f
-                    tab?.visibility = View.VISIBLE
+                    if (!isExpanded) {
+                        card.visibility = View.GONE
+                        card.translationX = 0f
+                        tab?.visibility = View.VISIBLE
+                    }
                 }.start()
             } else {
                 tab?.visibility = View.VISIBLE

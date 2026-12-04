@@ -44,22 +44,27 @@ class StockfishEngine(private val binaryPath: String) {
             val turn = if (fen.split(" ").getOrNull(1) == "b") Side.BLACK else Side.WHITE
 
             // Stage 1: MultiPV 5 search for winning lines & Move %
-            send("setoption name MultiPV value 5")
-            send("position fen $fen")
-            isSearching = true
             val pvMap = mutableMapOf<Int, UciInfo>()
             try {
-                send("go movetime ${config.multiPvTimeMs}")
-                readUntilBestMove { line ->
-                    MoveAnalyzer.parseUciInfoLine(line)?.let { info ->
-                        val prev = pvMap[info.multipv]
-                        if (prev == null || info.depth >= prev.depth) {
-                            pvMap[info.multipv] = info
+                send("setoption name MultiPV value 5")
+                send("position fen $fen")
+                isSearching = true
+                try {
+                    send("go movetime ${config.multiPvTimeMs}")
+                    readUntilBestMove { line ->
+                        MoveAnalyzer.parseUciInfoLine(line)?.let { info ->
+                            val prev = pvMap[info.multipv]
+                            if (prev == null || info.depth >= prev.depth) {
+                                pvMap[info.multipv] = info
+                            }
                         }
                     }
+                } finally {
+                    isSearching = false
                 }
-            } finally {
-                isSearching = false
+            } catch (e: java.io.IOException) {
+                close()
+                throw IllegalStateException("Stockfish engine I/O interrupted", e)
             }
 
             val sortedInfos = pvMap.entries.sortedBy { it.key }.map { it.value }
