@@ -80,12 +80,14 @@ class FenBuilderTest {
     }
 
     @Test
-    fun isValidPosition_rejectsPawnsOnBackRank() {
+    fun toFen_sanitizesBackRankPawnsToBishop() {
         val s = emptySquares()
         s[0 * 8 + 4] = Piece(Side.BLACK, PieceType.KING)
         s[7 * 8 + 4] = Piece(Side.WHITE, PieceType.KING)
-        s[0 * 8 + 0] = Piece(Side.WHITE, PieceType.PAWN) // illegal pawn on rank 8
-        val invalid = BoardState(s, Side.WHITE)
-        org.junit.Assert.assertFalse(FenBuilder.isValidPosition(invalid))
+        s[0 * 8 + 0] = Piece(Side.WHITE, PieceType.PAWN)
+        val board = BoardState(s, Side.WHITE)
+        assertTrue(FenBuilder.isValidPosition(board))
+        val fen = FenBuilder.toFen(board, Side.WHITE)
+        assertEquals("B3k3/8/8/8/8/8/8/4K3 w - - 0 1", fen)
     }
 }
