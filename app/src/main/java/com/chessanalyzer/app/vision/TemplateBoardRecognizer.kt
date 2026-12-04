@@ -49,7 +49,7 @@ class TemplateBoardRecognizer : BoardRecognizer {
             if (kingIndices.isEmpty()) {
                 val backRows = if (side == Side.WHITE) listOf(7, 0, 6, 1) else listOf(0, 7, 1, 6)
                 val candidate = squares.indices
-                    .filter { squares[it]?.side == side && squares[it]?.type != PieceType.PAWN }
+                    .filter { squares[it]?.side == side }
                     .sortedBy { idx ->
                         val r = idx / 8
                         val rankPriority = backRows.indexOf(r).let { if (it >= 0) it else 10 }
@@ -57,7 +57,8 @@ class TemplateBoardRecognizer : BoardRecognizer {
                             PieceType.QUEEN -> 0
                             PieceType.ROOK -> 1
                             PieceType.BISHOP -> 2
-                            else -> 3
+                            PieceType.KNIGHT -> 3
+                            else -> 4
                         }
                         rankPriority * 10 + typePriority
                     }

@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.15.apk
-          if gh release view v1.2.15 >/dev/null 2>&1; then
-            gh release upload v1.2.15 ChessScreenAnalyzer-v1.2.15.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.16.apk
+          if gh release view v1.2.16 >/dev/null 2>&1; then
+            gh release upload v1.2.16 ChessScreenAnalyzer-v1.2.16.apk --clobber
           else
-            gh release create v1.2.15 ChessScreenAnalyzer-v1.2.15.apk \
-              --title "ChessScreenAnalyzer v1.2.15 (Instant Arrows & Recognition Fix)" \
-              --notes "Emit primary suggestion arrows immediately after Stockfish primary search (~350ms) without blocking on network/opponent, never reject boards over back-rank pawn misclassification, and add high-contrast arrow outlines."
+            gh release create v1.2.16 ChessScreenAnalyzer-v1.2.16.apk \
+              --title "ChessScreenAnalyzer v1.2.16 (Arrow Overlay & Diff Reset Fix)" \
+              --notes "Fix FrameDiffDetector stall on invalid frames, restore proven board-sized ArrowOverlayView with SHORT_EDGES + green scan border, and allow King promotion fallback."
           fi

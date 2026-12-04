@@ -94,10 +94,19 @@ class FloatingOverlayManager(
 
     fun updateState(state: LiveAnalysisState, boardRect: Rect) {
         mainHandler.post {
+            arrowParams?.let { p ->
+                if (p.x != boardRect.left || p.y != boardRect.top || p.width != boardRect.width() || p.height != boardRect.height()) {
+                    p.x = boardRect.left
+                    p.y = boardRect.top
+                    p.width = boardRect.width()
+                    p.height = boardRect.height()
+                    arrowView?.let { try { wm.updateViewLayout(it, p) } catch (_: Exception) {} }
+                }
+            }
             val bottomSide = state.boardState?.bottomSide ?: Side.WHITE
             val primary = state.primaryAnalysis
             val threat = state.opponentAnalysis?.candidates?.firstOrNull()
-            arrowView?.updateArrows(boardRect, bottomSide, primary?.candidates.orEmpty(), threat, primary?.blunder)
+            arrowView?.updateArrows(boardRect, bottomSide, primary?.candidates.orEmpty(), threat, primary?.blunder, state.isScanning)
             cardView?.render(state)
         }
     }
@@ -137,15 +146,17 @@ class FloatingOverlayManager(
     private fun createArrowOverlay(rect: Rect) {
         val view = ArrowOverlayView(context)
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
+            rect.width().coerceAtLeast(100),
+            rect.height().coerceAtLeast(100),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = rect.left
+            y = rect.top
             alpha = 0.78f
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }

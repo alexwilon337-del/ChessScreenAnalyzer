@@ -382,10 +382,11 @@ class ScreenCaptureService : Service() {
         try {
             val board = recognizer.recognize(bmp, bottomSideOverride)
             if (!FenBuilder.isValidPosition(board)) {
+                diffDetector.reset()
                 overlayManager.updateState(
                     LiveAnalysisState(
                         isScanning = autoScanEnabled,
-                        statusText = "Chưa thấy bàn cờ hợp lệ trong khung — Bấm 'Khung' để kéo ô vuông khớp đúng 64 ô bàn cờ (hoặc chọn khai cuộc ở tab Khai cuộc)."
+                        statusText = "Chưa thấy bàn cờ hợp lệ trong khung — Bấm 'Khung' để kéo ô vuông khớp đúng 64 ô bàn cờ."
                     ),
                     boardRect
                 )

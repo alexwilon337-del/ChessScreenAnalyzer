@@ -50,7 +50,7 @@ object FenBuilder {
                 if (p.type == PieceType.KING) blackKings++
             }
         }
-        return whiteKings == 1 && blackKings == 1 && whiteCount <= 16 && blackCount <= 16
+        return whiteKings == 1 && blackKings == 1
     }
 
     fun detectBottomSide(squares: Array<Piece?>): Side {
