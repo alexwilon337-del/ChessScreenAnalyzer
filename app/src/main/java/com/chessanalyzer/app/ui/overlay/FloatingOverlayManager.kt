@@ -132,6 +132,43 @@ class FloatingOverlayManager(
         return changed
     }
 
+    fun isCardOverlappingRect(rect: Rect): Boolean {
+        val cv = cardView ?: return false
+        val p = cardParams ?: return false
+        if (cv.visibility != View.VISIBLE || cv.width <= 0 || cv.height <= 0) return false
+        val cardRect = Rect(p.x, p.y, p.x + cv.width, p.y + cv.height)
+        return Rect.intersects(cardRect, rect)
+    }
+
+    fun setCardTemporarilyHidden(hidden: Boolean): Boolean {
+        val view = cardView ?: return false
+        if (hidden && view.visibility != View.VISIBLE) return false
+        if (!hidden && view.visibility == View.VISIBLE) return false
+        if (hidden && !isExpanded) return false
+        if (!hidden && !isExpanded) return false
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            view.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+            return true
+        }
+        val latch = CountDownLatch(1)
+        var changed = false
+        mainHandler.post {
+            val v = cardView
+            if (v != null && isExpanded) {
+                if (hidden && v.visibility == View.VISIBLE) {
+                    v.visibility = View.INVISIBLE
+                    changed = true
+                } else if (!hidden && v.visibility != View.VISIBLE) {
+                    v.visibility = View.VISIBLE
+                    changed = true
+                }
+            }
+            latch.countDown()
+        }
+        latch.await(80, TimeUnit.MILLISECONDS)
+        return changed
+    }
+
     fun updateState(state: LiveAnalysisState, boardRect: Rect) {
         val rectCopy = Rect(boardRect)
         mainHandler.post {
@@ -143,7 +180,11 @@ class FloatingOverlayManager(
         }
     }
 
-    fun showCalibrationFrame(currentRect: Rect, onConfirm: (Rect) -> Unit) {
+    fun showCalibrationFrame(
+        currentRect: Rect,
+        onConfirm: (Rect) -> Unit,
+        onResetAuto: () -> Unit = {}
+    ) {
         mainHandler.post {
             calibrationView?.let { wm.removeView(it) }
             val view = CalibrationFrameView(
@@ -157,6 +198,11 @@ class FloatingOverlayManager(
                 onCancel = {
                     calibrationView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
                     calibrationView = null
+                },
+                onResetAuto = {
+                    calibrationView?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+                    calibrationView = null
+                    onResetAuto()
                 }
             )
             val params = WindowManager.LayoutParams(
@@ -274,7 +320,7 @@ class FloatingOverlayManager(
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = (metrics.widthPixels - cardWidth) / 2
-            y = (metrics.heightPixels * 0.64).toInt().coerceIn(120, (metrics.heightPixels - 420).coerceAtLeast(120))
+            y = (metrics.heightPixels * 0.68).toInt().coerceIn(120, (metrics.heightPixels - 360).coerceAtLeast(120))
         }
 
         lateinit var card: AnalysisCardView

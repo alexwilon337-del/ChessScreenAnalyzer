@@ -21,7 +21,8 @@ class CalibrationFrameView(
     context: Context,
     initialRect: Rect,
     private val onConfirm: (Rect) -> Unit,
-    private val onCancel: () -> Unit = {}
+    private val onCancel: () -> Unit = {},
+    private val onResetAuto: () -> Unit = {}
 ) : FrameLayout(context) {
 
     private var frameRect = Rect(initialRect)
@@ -56,6 +57,12 @@ class CalibrationFrameView(
         val btnRow = android.widget.LinearLayout(context).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
         }
+        val autoBtn = Button(context).apply {
+            text = "Tự tìm"
+            setBackgroundColor(Color.parseColor("#1D4ED8"))
+            setTextColor(Color.WHITE)
+            setOnClickListener { onResetAuto() }
+        }
         val cancelBtn = Button(context).apply {
             text = "Hủy"
             setBackgroundColor(Color.parseColor("#334155"))
@@ -63,11 +70,12 @@ class CalibrationFrameView(
             setOnClickListener { onCancel() }
         }
         val confirmBtn = Button(context).apply {
-            text = "Khóa vùng bàn cờ"
+            text = "Lưu khung"
             setBackgroundColor(Color.parseColor("#22C55E"))
             setTextColor(Color.BLACK)
             setOnClickListener { onConfirm(Rect(frameRect)) }
         }
+        btnRow.addView(autoBtn)
         btnRow.addView(cancelBtn)
         btnRow.addView(confirmBtn)
         val density = context.resources.displayMetrics.density

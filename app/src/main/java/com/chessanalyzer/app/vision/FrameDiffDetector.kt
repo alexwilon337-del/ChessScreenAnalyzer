@@ -8,9 +8,9 @@ import kotlin.math.abs
  * and wait for 1 stable settle frame before triggering recognition.
  */
 class FrameDiffDetector(
-    private val diffThreshold: Double = 0.004,
-    private val cellDiffThreshold: Double = 0.025,
-    private val settleThreshold: Double = 0.008
+    private val diffThreshold: Double = 0.0025,
+    private val cellDiffThreshold: Double = 0.015,
+    private val settleThreshold: Double = 0.012
 ) {
     private var lastAnalyzedFrame: IntArray? = null
     private var pendingFrame: IntArray? = null

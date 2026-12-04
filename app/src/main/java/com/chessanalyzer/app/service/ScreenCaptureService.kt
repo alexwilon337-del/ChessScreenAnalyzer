@@ -80,6 +80,14 @@ class ScreenCaptureService : Service() {
         const val EXTRA_LICHESS_ONLINE = "lichess_online"
         private const val CHANNEL_ID = "chess_analyzer_channel"
         private const val NOTIF_ID = 1001
+        private const val PREFS_NAME = "chess_analyzer_prefs"
+        private const val KEY_CALIB_SAVED = "calib_saved"
+        private const val KEY_CALIB_L = "calib_l"
+        private const val KEY_CALIB_T = "calib_t"
+        private const val KEY_CALIB_R = "calib_r"
+        private const val KEY_CALIB_B = "calib_b"
+        private const val KEY_CALIB_W = "calib_w"
+        private const val KEY_CALIB_H = "calib_h"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -88,6 +96,7 @@ class ScreenCaptureService : Service() {
     private var imageReader: ImageReader? = null
     private var scanJob: Job? = null
     private var analysisJob: Job? = null
+    private var secondaryJob: Job? = null
     private var enrichJob: Job? = null
 
     private val projectionCallback = object : MediaProjection.Callback() {
@@ -126,9 +135,19 @@ class ScreenCaptureService : Service() {
     private var lastTurn: Side = Side.WHITE
     private val snapLock = Any()
     private var lastBoardSnap: Bitmap? = null
+    private var lastMovedSnap: Bitmap? = null
     private var prevWinPct: Double? = null
     private val winPctHistory = ArrayDeque<Double>()
     private val winDrops = mutableListOf<Double>()
+
+    @Volatile
+    private var scanEpoch: Long = 0L
+
+    @Volatile
+    private var lastAnalyzedPlacement: String? = null
+
+    @Volatile
+    private var lastAnalyzedSide: Side? = null
 
     @Volatile
     private var needsRebase: Boolean = false
@@ -149,46 +168,75 @@ class ScreenCaptureService : Service() {
         }
         val defaultTop = (screenH * 0.18).toInt()
         boardRect = Rect(0, defaultTop, screenW, (defaultTop + screenW).coerceAtMost(screenH))
+        loadSavedCalibratedRect(screenW, screenH)
         val stockfishPath = "${applicationInfo.nativeLibraryDir}/libstockfish.so"
         engine = StockfishEngine(stockfishPath)
         openingBook = OpeningBook(assets.open("eco_openings.json"))
         overlayManager = FloatingOverlayManager(
             context = this,
             onToggleScan = { toggleAutoScan() },
-            onManualScan = { triggerSingleScan() },
-            onRecalibrate = { overlayManager.showCalibrationFrame(boardRect) { newRect ->
-                boardRect = newRect
-                manualCalibrated = true
-                bottomSideOverride = null
-                diffDetector.reset()
-                triggerSingleScan()
-            }},
+            onManualScan = { triggerSingleScan(forceRescan = true) },
+            onRecalibrate = {
+                overlayManager.showCalibrationFrame(
+                    currentRect = boardRect,
+                    onConfirm = { newRect ->
+                        boardRect = newRect
+                        manualCalibrated = true
+                        saveCalibratedRect(newRect, screenW, screenH)
+                        bottomSideOverride = null
+                        lastAnalyzedPlacement = null
+                        diffDetector.reset()
+                        triggerSingleScan(forceRescan = true)
+                    },
+                    onResetAuto = {
+                        manualCalibrated = false
+                        clearSavedCalibratedRect()
+                        bottomSideOverride = null
+                        lastAnalyzedPlacement = null
+                        diffDetector.reset()
+                        triggerSingleScan(forceRescan = true)
+                    }
+                )
+            },
             onTurnOverride = { side ->
                 val chosen = side ?: config.targetSide
                 config = config.copy(targetSide = chosen)
                 turnOverride = chosen
+                lastAnalyzedSide = null
                 if (mediaProjection == null) {
                     openingBook.allEntries().firstOrNull()?.let { analyzeSelectedOpening(it) }
                 } else {
-                    triggerSingleScan()
+                    reanalyzeOrScan()
                 }
             },
             onFlipBottomSide = {
                 val next = (bottomSideOverride ?: prevBoard?.bottomSide ?: Side.WHITE).opposite()
                 bottomSideOverride = next
+                prevBoard = prevBoard?.let { BoardState(it.squares, next) }
+                lastAnalyzedSide = null
                 if (mediaProjection == null) {
                     openingBook.allEntries().firstOrNull()?.let { analyzeSelectedOpening(it) }
                 } else {
-                    triggerSingleScan()
+                    reanalyzeOrScan()
                 }
             },
             onConfigChanged = { newConfig ->
+                val needsEngineRerun = newConfig.targetSide != config.targetSide ||
+                    newConfig.customElo != config.customElo ||
+                    newConfig.attackStyle != config.attackStyle ||
+                    newConfig.analyzeBothSides != config.analyzeBothSides ||
+                    newConfig.useLichessOnline != config.useLichessOnline
                 config = newConfig
                 turnOverride = newConfig.targetSide
+                if (!needsEngineRerun) {
+                    // Alpha or scan interval change only: keep current analysis intact
+                    return@FloatingOverlayManager
+                }
+                lastAnalyzedSide = null
                 if (mediaProjection == null) {
                     openingBook.allEntries().firstOrNull()?.let { analyzeSelectedOpening(it) }
                 } else {
-                    triggerSingleScan()
+                    reanalyzeOrScan()
                 }
             },
             onSelectOpening = { entry ->
@@ -257,14 +305,23 @@ class ScreenCaptureService : Service() {
         if (resultCode != -1 && data != null) {
             try {
                 releaseCaptureResources()
+                scanEpoch++
                 autoScanEnabled = true
                 overlayManager.setScanningBadge(true)
                 prevBoard = null
                 bottomSideOverride = null
+                lastAnalyzedPlacement = null
+                lastAnalyzedSide = null
                 prevWinPct = null
                 winDrops.clear()
                 winPctHistory.clear()
                 diffDetector.reset()
+                synchronized(snapLock) {
+                    lastBoardSnap?.recycle()
+                    lastBoardSnap = null
+                    lastMovedSnap?.recycle()
+                    lastMovedSnap = null
+                }
                 val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 mediaProjection = mgr.getMediaProjection(resultCode, data)
                 mediaProjection?.registerCallback(projectionCallback, Handler(Looper.getMainLooper()))
@@ -272,7 +329,7 @@ class ScreenCaptureService : Service() {
                 startScanLoop()
                 scope.launch {
                     delay(600)
-                    triggerSingleScan()
+                    triggerSingleScan(forceRescan = true)
                 }
             } catch (e: Exception) {
                 overlayManager.updateState(
@@ -289,7 +346,7 @@ class ScreenCaptureService : Service() {
                 analyzeSelectedOpening(startEntry)
             }
         } else {
-            triggerSingleScan()
+            reanalyzeOrScan()
         }
 
         return START_NOT_STICKY
@@ -300,10 +357,15 @@ class ScreenCaptureService : Service() {
     override fun onDestroy() {
         scanJob?.cancel()
         analysisJob?.cancel()
+        secondaryJob?.cancel()
         enrichJob?.cancel()
         scope.cancel()
-        lastBoardSnap?.recycle()
-        lastBoardSnap = null
+        synchronized(snapLock) {
+            lastBoardSnap?.recycle()
+            lastBoardSnap = null
+            lastMovedSnap?.recycle()
+            lastMovedSnap = null
+        }
         overlayManager.hide()
         engine.close()
         releaseCaptureResources()
@@ -345,81 +407,123 @@ class ScreenCaptureService : Service() {
         scanJob = scope.launch {
             while (isActive) {
                 if (autoScanEnabled && analysisJob?.isActive != true) {
-                    val bmp = captureBoardBitmap()
-                    val now = System.currentTimeMillis()
-                    if (needsRebase) {
-                        if (bmp != null && now >= rebaseAfterOverlayMs) {
-                            diffDetector.rebaseReference(downsampleGray64(bmp))
-                            needsRebase = false
-                            bmp.recycle()
-                        } else {
-                            bmp?.recycle()
-                            if (now >= rebaseAfterOverlayMs + 400L) {
+                    // Don't sample screen if user's open panel currently covers the board (keeps current analysis safe)
+                    val cardBlocking = overlayManager.isCardOverlappingRect(Rect(boardRect))
+                    if (!cardBlocking) {
+                        val bmp = captureBoardBitmap()
+                        val now = System.currentTimeMillis()
+                        if (needsRebase) {
+                            if (bmp != null && now >= rebaseAfterOverlayMs) {
+                                diffDetector.rebaseReference(downsampleGray64(bmp))
                                 needsRebase = false
+                                bmp.recycle()
+                            } else {
+                                bmp?.recycle()
+                                if (now >= rebaseAfterOverlayMs + 300L) {
+                                    needsRebase = false
+                                }
                             }
-                        }
-                    } else if (bmp != null) {
-                        val arrowsVisible = overlayManager.hasVisibleArrows()
-                        if (!arrowsVisible) {
-                            val copy = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                        } else if (bmp != null) {
+                            val arrowsVisible = overlayManager.hasVisibleArrows()
+                            val copyForSnap = bmp.copy(Bitmap.Config.ARGB_8888, false)
                             synchronized(snapLock) {
-                                lastBoardSnap?.recycle()
-                                lastBoardSnap = copy
+                                if (!arrowsVisible) {
+                                    lastBoardSnap?.recycle()
+                                    lastBoardSnap = copyForSnap.copy(Bitmap.Config.ARGB_8888, false)
+                                }
+                                lastMovedSnap?.recycle()
+                                lastMovedSnap = copyForSnap
                             }
-                        }
-                        val gray64 = downsampleGray64(bmp)
-                        if (diffDetector.shouldTriggerScan(gray64)) {
-                            val clean = if (arrowsVisible) {
-                                val captured = captureCleanBoardBitmap()
-                                if (captured != null) {
-                                    bmp.recycle()
-                                    val cleanCopy = captured.copy(Bitmap.Config.ARGB_8888, false)
-                                    synchronized(snapLock) {
-                                        lastBoardSnap?.recycle()
-                                        lastBoardSnap = cleanCopy
+                            val gray64 = downsampleGray64(bmp)
+                            if (diffDetector.shouldTriggerScan(gray64)) {
+                                val clean = if (arrowsVisible) {
+                                    val captured = captureCleanBoardBitmap(hideCard = false)
+                                    if (captured != null) {
+                                        bmp.recycle()
+                                        val cleanCopy = captured.copy(Bitmap.Config.ARGB_8888, false)
+                                        synchronized(snapLock) {
+                                            lastBoardSnap?.recycle()
+                                            lastBoardSnap = cleanCopy
+                                        }
+                                        captured
+                                    } else {
+                                        bmp
                                     }
-                                    captured
                                 } else {
                                     bmp
                                 }
+                                launchAnalysis(clean)
                             } else {
-                                bmp
+                                bmp.recycle()
                             }
-                            launchAnalysis(clean)
-                        } else {
-                            bmp.recycle()
+                        } else if (diffDetector.consumePendingOnIdle()) {
+                            // Screen settled with no new frame pushed by VirtualDisplay -> never fall back to Scan #1!
+                            val snap = captureCleanBoardBitmap(hideCard = false) ?: synchronized(snapLock) {
+                                val src = lastMovedSnap ?: lastBoardSnap
+                                src?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
+                            }
+                            snap?.let { launchAnalysis(it) }
                         }
-                    } else if (diffDetector.consumePendingOnIdle()) {
-                        // Screen settled with no new frame pushed by VirtualDisplay
-                        val snap = captureCleanBoardBitmap() ?: synchronized(snapLock) {
-                            lastBoardSnap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
-                        }
-                        snap?.let { launchAnalysis(it) }
                     }
                 }
-                val waitMs = if (diffDetector.hasPendingFrame()) 260L else config.scanIntervalMs.coerceIn(400L, 2500L)
+                val waitMs = if (diffDetector.hasPendingFrame()) 220L else config.scanIntervalMs.coerceIn(400L, 2500L)
                 delay(waitMs)
             }
         }
     }
 
-    private fun launchAnalysis(snapshot: Bitmap) {
+    private fun launchAnalysis(snapshot: Bitmap, forceRescan: Boolean = false) {
+        val myEpoch = scanEpoch
         analysisJob?.cancel()
+        secondaryJob?.cancel()
+        enrichJob?.cancel()
         engine.cancelCurrentSearch()
         analysisJob = scope.launch {
             try {
-                analyzeBitmap(snapshot)
+                analyzeBitmap(snapshot, myEpoch, forceRescan)
             } finally {
                 snapshot.recycle()
             }
         }
     }
 
-    private fun triggerSingleScan() {
+    private fun reanalyzeOrScan() {
+        val validPrev = prevBoard?.takeIf { FenBuilder.isValidPosition(it) }
+        if (validPrev != null) {
+            val myEpoch = scanEpoch
+            analysisJob?.cancel()
+            secondaryJob?.cancel()
+            enrichJob?.cancel()
+            engine.cancelCurrentSearch()
+            analysisJob = scope.launch {
+                try {
+                    runAnalysisForBoard(validPrev, turnOverride ?: lastTurn, myEpoch, forceRescan = true)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    if (myEpoch == scanEpoch) {
+                        overlayManager.updateState(
+                            LiveAnalysisState(
+                                isScanning = autoScanEnabled,
+                                statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
+                            ),
+                            Rect(boardRect)
+                        )
+                    }
+                }
+            }
+        } else {
+            triggerSingleScan(forceRescan = true)
+        }
+    }
+
+    private fun triggerSingleScan(forceRescan: Boolean = true) {
+        val myEpoch = scanEpoch
         analysisJob?.cancel()
+        secondaryJob?.cancel()
+        enrichJob?.cancel()
         engine.cancelCurrentSearch()
         analysisJob = scope.launch {
-            val fresh = captureCleanBoardBitmap()
+            val fresh = captureCleanBoardBitmap(hideCard = true)
             if (fresh != null) {
                 val copy = fresh.copy(Bitmap.Config.ARGB_8888, false)
                 synchronized(snapLock) {
@@ -427,17 +531,18 @@ class ScreenCaptureService : Service() {
                     lastBoardSnap = copy
                 }
                 try {
-                    analyzeBitmap(fresh)
+                    analyzeBitmap(fresh, myEpoch, forceRescan)
                 } finally {
                     fresh.recycle()
                 }
             } else {
                 val cached = synchronized(snapLock) {
-                    lastBoardSnap?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
+                    val src = lastBoardSnap ?: lastMovedSnap
+                    src?.let { if (!it.isRecycled) it.copy(Bitmap.Config.ARGB_8888, false) else null }
                 }
                 if (cached != null) {
                     try {
-                        analyzeBitmap(cached)
+                        analyzeBitmap(cached, myEpoch, forceRescan)
                     } finally {
                         cached.recycle()
                     }
@@ -445,18 +550,20 @@ class ScreenCaptureService : Service() {
                     val boardFallback = prevBoard?.takeIf { FenBuilder.isValidPosition(it) }
                     if (boardFallback != null) {
                         try {
-                            runAnalysisForBoard(boardFallback, turnOverride ?: lastTurn)
+                            runAnalysisForBoard(boardFallback, turnOverride ?: lastTurn, myEpoch, forceRescan)
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
-                            overlayManager.updateState(
-                                LiveAnalysisState(
-                                    isScanning = autoScanEnabled,
-                                    statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
-                                ),
-                                Rect(boardRect)
-                            )
+                            if (myEpoch == scanEpoch) {
+                                overlayManager.updateState(
+                                    LiveAnalysisState(
+                                        isScanning = autoScanEnabled,
+                                        statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
+                                    ),
+                                    Rect(boardRect)
+                                )
+                            }
                         }
-                    } else {
+                    } else if (myEpoch == scanEpoch) {
                         val msg = if (mediaProjection == null) {
                             "Đang ở chế độ Mini UI (chưa bật quyền Quét màn hình) — mở app chọn 'Bật nút nổi & Quét màn hình' để quét trực tiếp."
                         } else {
@@ -475,34 +582,43 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private suspend fun analyzeBitmap(bmp: Bitmap) {
+    private suspend fun analyzeBitmap(bmp: Bitmap, epoch: Long, forceRescan: Boolean) {
         try {
+            if (epoch != scanEpoch || !autoScanEnabled) return
             val board = recognizer.recognize(bmp, bottomSideOverride)
             if (!FenBuilder.isValidPosition(board)) {
                 diffDetector.reset()
-                overlayManager.updateState(
-                    LiveAnalysisState(
-                        isScanning = autoScanEnabled,
-                        statusText = "Chưa thấy bàn cờ hợp lệ trong khung — Bấm 'Khung' để kéo ô vuông khớp đúng 64 ô bàn cờ."
-                    ),
-                    Rect(boardRect)
-                )
+                if (epoch == scanEpoch && autoScanEnabled) {
+                    overlayManager.updateState(
+                        LiveAnalysisState(
+                            isScanning = autoScanEnabled,
+                            statusText = "Chưa thấy bàn cờ hợp lệ trong khung — Bấm 'Khung bàn cờ' để chỉnh khớp 64 ô."
+                        ),
+                        Rect(boardRect)
+                    )
+                }
+                return
+            }
+            val placementKey = FenBuilder.normalizedKey(FenBuilder.toFen(board, config.targetSide))
+            if (!forceRescan && placementKey == lastAnalyzedPlacement && config.targetSide == lastAnalyzedSide) {
                 return
             }
             val turn = turnOverride ?: FenBuilder.inferTurn(prevBoard, board, lastTurn)
             prevBoard = board
             lastTurn = turn
 
-            runAnalysisForBoard(board, turn)
+            runAnalysisForBoard(board, turn, epoch, forceRescan)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            overlayManager.updateState(
-                LiveAnalysisState(
-                    isScanning = autoScanEnabled,
-                    statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
-                ),
-                Rect(boardRect)
-            )
+            if (epoch == scanEpoch && autoScanEnabled) {
+                overlayManager.updateState(
+                    LiveAnalysisState(
+                        isScanning = autoScanEnabled,
+                        statusText = "Lỗi phân tích: ${e.message ?: e::class.java.simpleName}"
+                    ),
+                    Rect(boardRect)
+                )
+            }
         }
     }
 
@@ -550,8 +666,9 @@ class ScreenCaptureService : Service() {
         analysisJob?.cancel()
         engine.cancelCurrentSearch()
         analysisJob = scope.launch {
+            val myEpoch = scanEpoch
             try {
-                runAnalysisForBoard(updated, turnOverride ?: lastTurn)
+                runAnalysisForBoard(updated, turnOverride ?: lastTurn, myEpoch, forceRescan = true)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 overlayManager.updateState(
@@ -565,15 +682,20 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private suspend fun runAnalysisForBoard(board: BoardState, turn: Side) {
+    private suspend fun runAnalysisForBoard(board: BoardState, turn: Side, epoch: Long, forceRescan: Boolean = false) {
+        secondaryJob?.cancel()
         enrichJob?.cancel()
         val primaryTurn = config.targetSide
         val primaryFen = FenBuilder.toFen(board, primaryTurn)
 
-        var opening = openingBook.lookup(primaryFen)
+        val opening = openingBook.lookup(primaryFen)
             ?: openingBook.lookup(FenBuilder.toFen(board, turn))
 
         val primaryAnalysis = engine.analyze(primaryFen, config, config.targetSide)
+        if (epoch != scanEpoch || !autoScanEnabled) return
+
+        lastAnalyzedPlacement = FenBuilder.normalizedKey(primaryFen)
+        lastAnalyzedSide = primaryTurn
 
         val currWinPct = primaryAnalysis.winPct
         val moveQuality = prevWinPct?.let { prev ->
@@ -598,7 +720,7 @@ class ScreenCaptureService : Service() {
             else -> "Tạm dừng"
         }
 
-        // Immediately draw primary suggestion squares & card without waiting for network or opponent search
+        // Immediately draw primary suggestion squares & card without blocking scan loop on secondary work
         val baseState = LiveAnalysisState(
             boardState = board,
             displayBottomSide = board.bottomSide,
@@ -612,70 +734,92 @@ class ScreenCaptureService : Service() {
             statusText = baseStatus
         )
         val rectSnap = Rect(boardRect)
-        rebaseAfterOverlayMs = System.currentTimeMillis() + 180L
+        rebaseAfterOverlayMs = System.currentTimeMillis() + 160L
         needsRebase = true
         overlayManager.updateState(baseState, rectSnap)
 
-        val opponentAnalysis = if (config.analyzeBothSides) {
-            val oppFen = FenBuilder.toFen(board, primaryTurn.opposite())
-            engine.analyze(oppFen, config, config.targetSide)
-        } else null
+        // Launch secondary (opponent + Lichess) outside analysisJob so next user move is NEVER stalled!
+        secondaryJob = scope.launch {
+            try {
+                if (epoch != scanEpoch || !autoScanEnabled) return@launch
+                val opponentAnalysis = if (config.analyzeBothSides) {
+                    val oppFen = FenBuilder.toFen(board, primaryTurn.opposite())
+                    engine.analyze(oppFen, config, config.targetSide)
+                } else null
 
-        if (opponentAnalysis != null) {
-            overlayManager.updateState(
-                baseState.copy(opponentAnalysis = opponentAnalysis),
-                Rect(boardRect)
-            )
-        }
-
-        // Run Lichess network enrichment off the critical scan loop so slow/offline internet never stalls moves
-        if (config.useLichessOnline) {
-            val snapshotBase = baseState.copy(opponentAnalysis = opponentAnalysis)
-            enrichJob = scope.launch {
-                try {
-                    val mastersDef = if (opening != null && opening!!.nextMoves.isEmpty()) {
-                        async { LichessApiClient.fetchMastersOpening(primaryFen) }
-                    } else null
-                    val cloudDef = async { LichessApiClient.fetchCloudEval(primaryFen) }
-                    val tbDef = if (MoveCoach.countPieces(primaryFen) <= 7) {
-                        async { LichessApiClient.fetchTablebase(primaryFen) }
-                    } else null
-
-                    val masters = mastersDef?.await().orEmpty()
-                    val enrichedOpening = if (opening != null && masters.isNotEmpty()) {
-                        opening!!.copy(nextMoves = masters)
-                    } else opening
-                    val cloudRaw = cloudDef.await()
-                    val cloudEvalAdj = cloudRaw?.let { (cp, mv) ->
-                        val povCp = if (primaryTurn == Side.BLACK) -cp else cp
-                        povCp to mv
-                    }
-                    val tablebase = tbDef?.await()
-
+                if (epoch != scanEpoch || !autoScanEnabled) return@launch
+                if (opponentAnalysis != null) {
                     overlayManager.updateState(
-                        snapshotBase.copy(
-                            openingEntry = enrichedOpening,
-                            tablebaseSummaryVi = tablebase,
-                            cloudEvalCp = cloudEvalAdj?.first,
-                            cloudBestMove = cloudEvalAdj?.second
-                        ),
+                        baseState.copy(opponentAnalysis = opponentAnalysis),
                         Rect(boardRect)
                     )
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
                 }
+
+                if (config.useLichessOnline) {
+                    val snapshotBase = baseState.copy(opponentAnalysis = opponentAnalysis)
+                    enrichJob = launch {
+                        try {
+                            val mastersDef = if (opening != null && opening.nextMoves.isEmpty()) {
+                                async { LichessApiClient.fetchMastersOpening(primaryFen) }
+                            } else null
+                            val cloudDef = async { LichessApiClient.fetchCloudEval(primaryFen) }
+                            val tbDef = if (MoveCoach.countPieces(primaryFen) <= 7) {
+                                async { LichessApiClient.fetchTablebase(primaryFen) }
+                            } else null
+
+                            val masters = mastersDef?.await().orEmpty()
+                            val enrichedOpening = if (opening != null && masters.isNotEmpty()) {
+                                opening.copy(nextMoves = masters)
+                            } else opening
+                            val cloudRaw = cloudDef.await()
+                            val cloudEvalAdj = cloudRaw?.let { (cp, mv) ->
+                                val povCp = if (primaryTurn == Side.BLACK) -cp else cp
+                                povCp to mv
+                            }
+                            val tablebase = tbDef?.await()
+
+                            if (epoch == scanEpoch && autoScanEnabled) {
+                                overlayManager.updateState(
+                                    snapshotBase.copy(
+                                        openingEntry = enrichedOpening,
+                                        tablebaseSummaryVi = tablebase,
+                                        cloudEvalCp = cloudEvalAdj?.first,
+                                        cloudBestMove = cloudEvalAdj?.second
+                                    ),
+                                    Rect(boardRect)
+                                )
+                            }
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
             }
         }
     }
 
     private fun toggleAutoScan() {
+        scanEpoch++
         autoScanEnabled = !autoScanEnabled
         overlayManager.setScanningBadge(autoScanEnabled)
         if (autoScanEnabled) {
+            lastAnalyzedPlacement = null
+            lastAnalyzedSide = null
             diffDetector.reset()
-            triggerSingleScan()
+            if (mediaProjection != null) {
+                if (scanJob?.isActive != true) {
+                    startScanLoop()
+                }
+                triggerSingleScan(forceRescan = true)
+            } else {
+                openingBook.allEntries().firstOrNull()?.let { analyzeSelectedOpening(it) }
+            }
         } else {
             analysisJob?.cancel()
+            secondaryJob?.cancel()
+            enrichJob?.cancel()
             engine.cancelCurrentSearch()
             overlayManager.updateState(
                 LiveAnalysisState(
@@ -687,20 +831,22 @@ class ScreenCaptureService : Service() {
         }
     }
 
-    private suspend fun captureCleanBoardBitmap(): Bitmap? {
-        if (!overlayManager.hasVisibleArrows()) {
+    private suspend fun captureCleanBoardBitmap(hideCard: Boolean = false): Bitmap? {
+        val needHideArrows = overlayManager.hasVisibleArrows()
+        val needHideCard = hideCard && overlayManager.isCardOverlappingRect(Rect(boardRect))
+        if (!needHideArrows && !needHideCard) {
             return captureBoardBitmap()
         }
-        // Drain any old dirty frame BEFORE hiding overlay so we capture the newly composited clean frame
         try {
             imageReader?.acquireLatestImage()?.close()
         } catch (_: Exception) {
         }
-        val hidArrows = overlayManager.setArrowsTemporarilyHidden(true)
+        val hidArrows = if (needHideArrows) overlayManager.setArrowsTemporarilyHidden(true) else false
+        val hidCard = if (needHideCard) overlayManager.setCardTemporarilyHidden(true) else false
         return try {
-            if (hidArrows) {
+            if (hidArrows || hidCard) {
                 var clean: Bitmap? = null
-                for (attempt in 0 until 5) {
+                for (attempt in 0 until 6) {
                     delay(35)
                     clean = captureBoardBitmap()
                     if (clean != null) break
@@ -710,12 +856,47 @@ class ScreenCaptureService : Service() {
                 captureBoardBitmap()
             }
         } finally {
+            if (hidCard) {
+                overlayManager.setCardTemporarilyHidden(false)
+            }
             if (hidArrows) {
                 overlayManager.setArrowsTemporarilyHidden(false)
-                rebaseAfterOverlayMs = System.currentTimeMillis() + 180L
+            }
+            if (hidArrows || hidCard) {
+                rebaseAfterOverlayMs = System.currentTimeMillis() + 160L
                 needsRebase = true
             }
         }
+    }
+
+    private fun saveCalibratedRect(rect: Rect, screenW: Int, screenH: Int) {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putBoolean(KEY_CALIB_SAVED, true)
+            .putInt(KEY_CALIB_L, rect.left)
+            .putInt(KEY_CALIB_T, rect.top)
+            .putInt(KEY_CALIB_R, rect.right)
+            .putInt(KEY_CALIB_B, rect.bottom)
+            .putInt(KEY_CALIB_W, screenW)
+            .putInt(KEY_CALIB_H, screenH)
+            .apply()
+    }
+
+    private fun loadSavedCalibratedRect(screenW: Int, screenH: Int) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_CALIB_SAVED, false)) return
+        val savedW = prefs.getInt(KEY_CALIB_W, -1)
+        val savedH = prefs.getInt(KEY_CALIB_H, -1)
+        if (savedW != screenW || savedH != screenH) return
+        val l = prefs.getInt(KEY_CALIB_L, 0).coerceIn(0, screenW - 200)
+        val t = prefs.getInt(KEY_CALIB_T, 0).coerceIn(0, screenH - 200)
+        val r = prefs.getInt(KEY_CALIB_R, screenW).coerceIn(l + 200, screenW)
+        val b = prefs.getInt(KEY_CALIB_B, screenH).coerceIn(t + 200, screenH)
+        boardRect = Rect(l, t, r, b)
+        manualCalibrated = true
+    }
+
+    private fun clearSavedCalibratedRect() {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().clear().apply()
     }
 
     private fun captureBoardBitmap(): Bitmap? {

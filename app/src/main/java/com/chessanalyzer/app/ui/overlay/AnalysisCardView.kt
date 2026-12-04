@@ -223,8 +223,8 @@ class AnalysisCardView(
         }
         addView(tabRow)
 
-        // Scrollable Content Area (responsive dp height)
-        val scrollHeightPx = (230 * context.resources.displayMetrics.density).toInt()
+        // Scrollable Content Area (compact responsive dp height so card fits cleanly below chessboard)
+        val scrollHeightPx = (175 * context.resources.displayMetrics.density).toInt()
         val scroll = ScrollView(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, scrollHeightPx)
         }
