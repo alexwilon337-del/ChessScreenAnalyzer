@@ -57,11 +57,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.13.apk
-          if gh release view v1.2.13 >/dev/null 2>&1; then
-            gh release upload v1.2.13 ChessScreenAnalyzer-v1.2.13.apk --clobber
+          cp app/build/outputs/apk/debug/app-debug.apk ChessScreenAnalyzer-v1.2.14.apk
+          if gh release view v1.2.14 >/dev/null 2>&1; then
+            gh release upload v1.2.14 ChessScreenAnalyzer-v1.2.14.apk --clobber
           else
-            gh release create v1.2.13 ChessScreenAnalyzer-v1.2.13.apk \
-              --title "ChessScreenAnalyzer v1.2.13 (Full Bugfix Pass)" \
-              --notes "Fix CalibrationFrameView height bounds + NO_LIMITS, safe WindowManager removeView, turnOverride reset on bottom-side toggle, and ray-obstruction check in MoveCoach."
+            gh release create v1.2.14 ChessScreenAnalyzer-v1.2.14.apk \
+              --title "ChessScreenAnalyzer v1.2.14 (White/Black Side Selector)" \
+              --notes "Replace bottom-side priority with explicit White / Black winning suggestion selector (♔ Bên Trắng / ♚ Bên Đen)."
           fi

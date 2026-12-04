@@ -203,12 +203,12 @@ object MoveAnalyzer {
         turn: Side,
         best: CandidateMove?,
         blunder: BlunderWarning?,
-        bottomSide: Side
+        targetSide: Side
     ): String {
         if (best == null) return "Đang phân tích thế trận..."
         val turnName = if (turn == Side.WHITE) "Trắng" else "Đen"
-        val isBottomTurn = turn == bottomSide
-        val sideTag = if (isBottomTurn) "$turnName (Bên dưới)" else "$turnName (Đối thủ)"
+        val isTarget = turn == targetSide
+        val sideTag = if (isTarget) "$turnName (Đang gợi ý thắng)" else "$turnName (Đối thủ)"
 
         val evalText = when {
             best.mateIn != null && best.mateIn > 0 -> "$sideTag sắp chiếu hết trong ${best.mateIn} nước!"

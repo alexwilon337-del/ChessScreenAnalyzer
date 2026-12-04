@@ -72,7 +72,7 @@ class ScreenCaptureService : Service() {
         const val EXTRA_RESULT_DATA = "result_data"
         const val EXTRA_ELO_INDEX = "elo_index"
         const val EXTRA_STYLE_INDEX = "style_index"
-        const val EXTRA_BOTTOM_PRIORITY = "bottom_priority"
+        const val EXTRA_TARGET_SIDE = "target_side"
         const val EXTRA_BOTH_SIDES = "both_sides"
         const val EXTRA_LICHESS_ONLINE = "lichess_online"
         private const val CHANNEL_ID = "chess_analyzer_channel"
@@ -144,8 +144,9 @@ class ScreenCaptureService : Service() {
                 triggerSingleScan()
             }},
             onTurnOverride = { side ->
-                turnOverride = side
-                config = config.copy(prioritizeBottomSide = (side == null))
+                val chosen = side ?: config.targetSide
+                config = config.copy(targetSide = chosen)
+                turnOverride = chosen
                 triggerSingleScan()
             },
             onFlipBottomSide = {
@@ -155,9 +156,7 @@ class ScreenCaptureService : Service() {
             },
             onConfigChanged = { newConfig ->
                 config = newConfig
-                if (newConfig.prioritizeBottomSide) {
-                    turnOverride = null
-                }
+                turnOverride = newConfig.targetSide
                 triggerSingleScan()
             },
             onSelectOpening = { entry ->
@@ -207,14 +206,17 @@ class ScreenCaptureService : Service() {
         val eloIdx = intent?.getIntExtra(EXTRA_ELO_INDEX, 3) ?: 3
         val styleIdx = intent?.getIntExtra(EXTRA_STYLE_INDEX, 1) ?: 1
         val preset = com.chessanalyzer.app.engine.EloPreset.entries.getOrElse(eloIdx) { com.chessanalyzer.app.engine.EloPreset.ELO_2700 }
+        val targetSideStr = intent?.getStringExtra(EXTRA_TARGET_SIDE) ?: "WHITE"
+        val targetSide = if (targetSideStr == "BLACK") Side.BLACK else Side.WHITE
         config = AnalysisConfig(
             eloPreset = preset,
             customElo = preset.uciElo,
             attackStyle = com.chessanalyzer.app.engine.AttackStyle.entries.getOrElse(styleIdx) { com.chessanalyzer.app.engine.AttackStyle.BALANCED },
-            prioritizeBottomSide = intent?.getBooleanExtra(EXTRA_BOTTOM_PRIORITY, true) ?: true,
+            targetSide = targetSide,
             analyzeBothSides = intent?.getBooleanExtra(EXTRA_BOTH_SIDES, true) ?: true,
             useLichessOnline = intent?.getBooleanExtra(EXTRA_LICHESS_ONLINE, true) ?: true
         )
+        turnOverride = targetSide
 
         val allOpenings = openingBook.allEntries()
         overlayManager.show()
@@ -464,7 +466,7 @@ class ScreenCaptureService : Service() {
     }
 
     private suspend fun runAnalysisForBoard(board: BoardState, turn: Side) {
-        val primaryTurn = if (config.prioritizeBottomSide) board.bottomSide else turn
+        val primaryTurn = config.targetSide
         val primaryFen = FenBuilder.toFen(board, primaryTurn)
 
         var opening = openingBook.lookup(primaryFen)
@@ -475,10 +477,10 @@ class ScreenCaptureService : Service() {
             }
         }
 
-        val primaryAnalysis = engine.analyze(primaryFen, config, board.bottomSide)
+        val primaryAnalysis = engine.analyze(primaryFen, config, config.targetSide)
         val opponentAnalysis = if (config.analyzeBothSides) {
             val oppFen = FenBuilder.toFen(board, primaryTurn.opposite())
-            engine.analyze(oppFen, config, board.bottomSide)
+            engine.analyze(oppFen, config, config.targetSide)
         } else null
 
         val cloudEval = if (config.useLichessOnline) {

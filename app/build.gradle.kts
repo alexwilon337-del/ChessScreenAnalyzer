@@ -11,8 +11,8 @@ android {
         applicationId = "com.chessanalyzer.app"
         minSdk = 30
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.2.13"
+        versionCode = 18
+        versionName = "1.2.14"
 
         ndk {
             abiFilters += "arm64-v8a"

@@ -84,12 +84,10 @@ class AnalysisCardView(
     private val scanRateSeekBar = SeekBar(context)
     private val alphaValueView = TextView(context)
     private val alphaSeekBar = SeekBar(context)
-    private val bottomSwitch = Switch(context)
     private val bothSidesSwitch = Switch(context)
     private val lichessSwitch = Switch(context)
 
     private var currentConfig = AnalysisConfig()
-    private var activeTurnOverride: Side? = null
     private var suppressCallbacks = false
 
     init {
@@ -238,7 +236,7 @@ class AnalysisCardView(
         }
         analysisContainer.addView(analysisToggleBtn)
 
-        // Priority side pills
+        // White / Black side selector pills (suggest winning moves for chosen side)
         val prioRow = LinearLayout(context).apply {
             orientation = HORIZONTAL
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
@@ -246,26 +244,24 @@ class AnalysisCardView(
             }
         }
         listOf(
-            "Bên dưới (Củ Sen)" to Pair(true, null as Side?),
-            "Trắng" to Pair(false, Side.WHITE as Side?),
-            "Đen" to Pair(false, Side.BLACK as Side?)
-        ).forEach { (label, pair) ->
+            "♔ Gợi ý Trắng thắng" to Side.WHITE,
+            "♚ Gợi ý Đen thắng" to Side.BLACK
+        ).forEach { (label, side) ->
             val btn = Button(context).apply {
                 text = label
-                textSize = 10.5f
+                textSize = 11f
                 isAllCaps = false
                 minHeight = 0
                 minimumHeight = 0
-                setPadding(6, 10, 6, 10)
+                setPadding(8, 12, 8, 12)
                 layoutParams = LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = 3
-                    marginEnd = 3
+                    marginStart = 4
+                    marginEnd = 4
                 }
                 setOnClickListener {
-                    currentConfig = currentConfig.copy(prioritizeBottomSide = pair.first)
-                    activeTurnOverride = pair.second
+                    currentConfig = currentConfig.copy(targetSide = side)
                     highlightControls()
-                    onTurnOverride(pair.second)
+                    onTurnOverride(side)
                 }
             }
             priorityButtons.add(btn)
@@ -527,17 +523,6 @@ class AnalysisCardView(
         settingsContainer.addView(alphaSeekBar)
 
         // Switches
-        bottomSwitch.apply {
-            text = "Ưu tiên bên dưới (Củ Sen)"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            setOnCheckedChangeListener { _, checked ->
-                if (suppressCallbacks) return@setOnCheckedChangeListener
-                currentConfig = currentConfig.copy(prioritizeBottomSide = checked)
-                highlightControls()
-                onConfigChanged(currentConfig)
-            }
-        }
         bothSidesSwitch.apply {
             text = "Phân tích cả 2 bên Trắng & Đen"
             setTextColor(Color.WHITE)
@@ -558,7 +543,6 @@ class AnalysisCardView(
                 onConfigChanged(currentConfig)
             }
         }
-        settingsContainer.addView(bottomSwitch)
         settingsContainer.addView(bothSidesSwitch)
         settingsContainer.addView(lichessSwitch)
 
@@ -637,7 +621,6 @@ class AnalysisCardView(
             scanRateSeekBar.progress = ((config.scanIntervalMs - 400L) / 100L).toInt().coerceIn(0, 16)
             alphaSeekBar.progress = (config.panelAlpha - 140).coerceIn(0, 105)
             cardBg.setColor(Color.argb(config.panelAlpha, 24, 27, 34))
-            bottomSwitch.isChecked = config.prioritizeBottomSide
             bothSidesSwitch.isChecked = config.analyzeBothSides
             lichessSwitch.isChecked = config.useLichessOnline
             updateScanButton(isScanning)
@@ -695,12 +678,7 @@ class AnalysisCardView(
     }
 
     private fun highlightControls() {
-        val prioIdx = when {
-            currentConfig.prioritizeBottomSide -> 0
-            activeTurnOverride == Side.WHITE -> 1
-            activeTurnOverride == Side.BLACK -> 2
-            else -> 0
-        }
+        val prioIdx = if (currentConfig.targetSide == Side.WHITE) 0 else 1
         priorityButtons.forEachIndexed { idx, btn ->
             val selected = idx == prioIdx
             btn.background = pillBg(

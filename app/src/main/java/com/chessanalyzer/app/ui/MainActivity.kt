@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.RadioButton
 import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
@@ -28,7 +29,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var eloSpinner: Spinner
     private lateinit var styleSpinner: Spinner
-    private lateinit var bottomPriorityCheck: CheckBox
+    private lateinit var radioWhite: RadioButton
     private lateinit var bothSidesCheck: CheckBox
     private lateinit var lichessOnlineCheck: CheckBox
     private lateinit var statusText: TextView
@@ -61,7 +62,7 @@ class MainActivity : AppCompatActivity() {
                 putExtra(ScreenCaptureService.EXTRA_RESULT_DATA, result.data)
                 putExtra(ScreenCaptureService.EXTRA_ELO_INDEX, eloSpinner.selectedItemPosition)
                 putExtra(ScreenCaptureService.EXTRA_STYLE_INDEX, styleSpinner.selectedItemPosition)
-                putExtra(ScreenCaptureService.EXTRA_BOTTOM_PRIORITY, bottomPriorityCheck.isChecked)
+                putExtra(ScreenCaptureService.EXTRA_TARGET_SIDE, if (radioWhite.isChecked) "WHITE" else "BLACK")
                 putExtra(ScreenCaptureService.EXTRA_BOTH_SIDES, bothSidesCheck.isChecked)
                 putExtra(ScreenCaptureService.EXTRA_LICHESS_ONLINE, lichessOnlineCheck.isChecked)
             }
@@ -78,7 +79,7 @@ class MainActivity : AppCompatActivity() {
 
         eloSpinner = findViewById(R.id.spinnerElo)
         styleSpinner = findViewById(R.id.spinnerStyle)
-        bottomPriorityCheck = findViewById(R.id.checkBottomPriority)
+        radioWhite = findViewById(R.id.radioWhite)
         bothSidesCheck = findViewById(R.id.checkBothSides)
         lichessOnlineCheck = findViewById(R.id.checkLichessOnline)
         statusText = findViewById(R.id.txtSystemStatus)
@@ -123,7 +124,7 @@ class MainActivity : AppCompatActivity() {
                 action = ScreenCaptureService.ACTION_START
                 putExtra(ScreenCaptureService.EXTRA_ELO_INDEX, eloSpinner.selectedItemPosition)
                 putExtra(ScreenCaptureService.EXTRA_STYLE_INDEX, styleSpinner.selectedItemPosition)
-                putExtra(ScreenCaptureService.EXTRA_BOTTOM_PRIORITY, bottomPriorityCheck.isChecked)
+                putExtra(ScreenCaptureService.EXTRA_TARGET_SIDE, if (radioWhite.isChecked) "WHITE" else "BLACK")
                 putExtra(ScreenCaptureService.EXTRA_BOTH_SIDES, bothSidesCheck.isChecked)
                 putExtra(ScreenCaptureService.EXTRA_LICHESS_ONLINE, lichessOnlineCheck.isChecked)
             }
